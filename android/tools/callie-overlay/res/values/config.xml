@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- No keyguard on this TV: point the keyguard service at a component that
+         does not exist. KeyguardServiceDelegate's bind then fails and the
+         framework runs in its keyguard-less mode. With the stock value, TV
+         SystemUI's KeyguardViewMediator handled "started waking up" and crashed
+         (StatusBarKeyguardViewManager: CentralSurfaces is null on TV). -->
+    <string name="config_keyguardComponent" translatable="false">com.android.systemui/com.android.systemui.keyguard.CallieNoKeyguard</string>
+</resources>

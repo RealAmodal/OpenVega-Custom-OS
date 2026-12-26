@@ -1,0 +1,17 @@
+diff --git a/Utils.cpp b/Utils.cpp
+index e8049ed..7bf0dff 100644
+--- a/Utils.cpp
++++ b/Utils.cpp
+@@ -191,6 +191,12 @@ status_t SetDefaultAcl(const std::string& path, mode_t mode, uid_t uid, gid_t gi
+ 
+     int ret = setxattr(path.c_str(), XATTR_NAME_POSIX_ACL_DEFAULT, acl_header, size, 0);
+ 
++    if (ret != 0 && errno == EOPNOTSUPP) {
++        // CALLIE-NOACL: the 532N kernel has CONFIG_EXT4_FS_POSIX_ACL off; without
++        // this, CE storage preparation fails and system_server wipes user 0.
++        LOG(WARNING) << "CALLIE-NOACL: no POSIX ACL support, skipping default ACL on " << path;
++        return OK;
++    }
+     if (ret != 0) {
+         PLOG(ERROR) << "Failed to set default ACL on " << path;
+     }

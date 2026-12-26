@@ -1,0 +1,159 @@
+# Milestones the computer can see in the USB log.
+on early-init
+    write /dev/kmsg "CALLIE-M1-SECOND-STAGE"
+
+# Watchdog is fed by the pre-init's /openvega-watchdog for the whole run (it
+# holds the only open of /dev/watchdog), so watchdogd is defined but not started.
+
+on fs
+    # init.rc remounts / read-only in post-fs; /data and /metadata must be
+    # their own writable mounts (RAM-backed for now). /data is ext4 in zram,
+    # see vendor/bin/callie-data.sh.
+    exec - root root -- /system/bin/sh /vendor/bin/callie-data.sh
+    chown system system /data
+    chmod 0771 /data
+    mount tmpfs tmpfs /metadata nosuid nodev noexec noatime mode=0771,uid=0,gid=1000
+    restorecon_recursive /data
+    # mount_all normally queues "nonencrypted" (-> class_start main/late_start:
+    # installd, gatekeeperd, mediaserver, ...). /data is mounted by hand, so
+    # declare it unencrypted and fire the trigger ourselves.
+    setprop ro.crypto.state unencrypted
+    trigger nonencrypted
+
+on post-fs-data
+    # odsign is not part of this build; do not block zygote-start on it.
+    setprop odsign.verification.done 1
+    setprop persist.sys.disable_rescue true
+    # No ashmem in the 532N kernel. init.rc sets sys.use_memfd false in its own
+    # post-fs-data; vendor actions run after it, so this wins (HIDL FMQ, SF).
+    setprop sys.use_memfd true
+
+on property:init.svc.servicemanager=running
+    write /dev/kmsg "CALLIE-M2-SERVICEMANAGER"
+
+on property:init.svc.hwservicemanager=running
+    write /dev/kmsg "CALLIE-M2-HWSERVICEMANAGER"
+
+on property:init.svc.vendor.hwcomposer-2-4=running
+    write /dev/kmsg "CALLIE-M3-COMPOSER"
+
+on property:init.svc.surfaceflinger=running
+    write /dev/kmsg "CALLIE-M3-SURFACEFLINGER"
+
+on property:init.svc.bootanim=running
+    write /dev/kmsg "CALLIE-M3-BOOTANIMATION"
+
+on property:init.svc.zygote=running
+    write /dev/kmsg "CALLIE-M4-ZYGOTE"
+
+on property:sys.boot_completed=1
+    write /dev/kmsg "CALLIE-M5-BOOT-COMPLETED"
+    exec_background - root root -- /system/bin/sh /vendor/bin/callie-tune.sh
+    exec_background - system system -- /system/bin/sh /vendor/bin/callie-apps.sh
+    # ADB over Wi-Fi/Ethernet on port 5555. The TV asks before a new computer
+    # may connect (ro.adb.secure=1).
+    setprop service.adb.tcp.port 5555
+    start adbd
+
+# 532N mtk-wdt window is 31 s; the driver rejects WDIOC_SETTIMEOUT (EINVAL).
+service watchdogd /system/bin/watchdogd 10 20
+    class core
+    disabled
+    user root
+    seclabel u:r:watchdogd:s0
+
+# Mirror logcat (info and above) to the serial console, and run a
+# root command loop on the USB ACM channel (vendor/bin/callie-shell.sh).
+on property:init.svc.logd=running
+    start callie_logcat
+    start callie_shell
+
+service callie_logcat /system/bin/sh /vendor/bin/callie-logcat.sh
+    user root
+    group log
+    disabled
+
+service callie_shell /system/bin/sh /vendor/bin/callie-shell.sh
+    user root
+    group root shell log readproc
+    disabled
+
+# CALLIE-NOBPF: the 532N kernel has no bpf() syscall. Stock bpfloader fails,
+# sleeps 20 s inside exec_start and never sets bpf.progs_loaded, so netd and
+# init stall. Replace it with a no-op and declare the (empty) load complete.
+service bpfloader /system/bin/true
+    override
+    oneshot
+
+on load_bpf_programs
+    setprop bpf.progs_loaded 1
+
+on post-fs
+    exec - root root -- /system/bin/sh /vendor/bin/callie-swap.sh
+
+# system_server sets sys.sysctl.extra_free_kbytes from the 1080p screen size and
+# init.rc's extra_free_kbytes.sh turns it into watermark_scale_factor=2717: a
+# 388 MB high watermark on a 963 MB device, so kswapd swaps the tmpfs root until
+# swap is full and lmkd kills apps ("low on swap"). This action runs after the
+# system one for the same property.
+on property:sys.sysctl.extra_free_kbytes=*
+    write /proc/sys/vm/watermark_scale_factor 50
+
+# Virtual remote: key names written to /dev/callie-remote become "Callie
+# Remote" key presses (android/tools/callie-remote). The computer uses it over
+# the USB command line until the Fire TV remote is paired.
+service callie_remote /vendor/bin/callie-remote /dev/callie-remote
+    class core
+    user root
+    group input
+    stdio_to_kmsg
+
+# Bluetooth controller driver (stock 532N btmtksdio.ko, firmware in /vendor/firmware).
+# callie-btd holds /dev/stpbt open and relays H4 to the HAL's libbt-vendor.so
+# (android/tools/callie-btd: open costs ~1.3 s and every controller reset ~4.7 s, more
+# than the stack's 2-3 s timeouts). The HAL aborts without a BD address
+# property; libbt-vendor ignores it and the stack reads the chip's own address.
+on early-boot
+    write /sys/module/firmware_class/parameters/path /vendor/firmware
+    insmod /vendor/lib/modules/btmtksdio.ko
+    start callie_btd
+    # Mali-G310 GPU: stock 532N Panthor stack -> /dev/dri/renderD128 (card1).
+    # minigbm skips it (no "panthor" backend) and keeps allocating on card0.
+    insmod /vendor/lib/modules/gpu/drm_exec.ko
+    insmod /vendor/lib/modules/gpu/drm_gpuvm.ko
+    insmod /vendor/lib/modules/gpu/drm_shmem_helper.ko
+    insmod /vendor/lib/modules/gpu/gpu-sched.ko
+    insmod /vendor/lib/modules/gpu/panthor.ko
+    # MT7663 Wi-Fi (stock 532N fullmac driver; firmware WIFI_RAM_CODE_MT7663.bin,
+    # EEPROM_MT7663.bin, TxPwrLimit_MT76x3.dat in /vendor/firmware) -> wlan0.
+    insmod /vendor/lib/modules/wifi/cfg80211.ko
+    insmod /vendor/lib/modules/wifi/wlan_mt76x3_sdio_prealloc.ko
+    insmod /vendor/lib/modules/wifi/wlan_mt76x3_sdio.ko
+
+on post-fs-data
+    setprop persist.service.bdroid.bdaddr 02:00:00:00:00:01
+    mkdir /data/misc/adb 02750 system shell
+    mkdir /data/misc/bluedroid 02770 bluetooth bluetooth
+    # wpa_supplicant control sockets and per-boot config (copied from the
+    # /vendor/etc/wifi/wpa_supplicant.conf template on first use)
+    mkdir /data/vendor/wifi 0771 wifi wifi
+    mkdir /data/vendor/wifi/wpa 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
+    mkdir /data/misc/apexdata/com.android.wifi 0771 root system
+
+service callie_btd /vendor/bin/callie-btd -v
+    user bluetooth
+    group bluetooth
+    stdio_to_kmsg
+    disabled
+
+# Wi-Fi supplicant (AIDL), started on demand by the Wi-Fi framework. The stock
+# rc entry needs WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY; defined here
+# instead (no -dd debug). It drops to user wifi itself after setting caps.
+service wpa_supplicant /vendor/bin/hw/wpa_supplicant \
+        -O/data/vendor/wifi/wpa/sockets -g@android:wpa_wlan0
+    interface aidl android.hardware.wifi.supplicant.ISupplicant/default
+    class main
+    socket wpa_wlan0 dgram 660 wifi wifi
+    disabled
+    oneshot

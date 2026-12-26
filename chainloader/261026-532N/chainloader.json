@@ -1,0 +1,16 @@
+{
+  "format": "openvega-chainloader-1",
+  "name": "Chainloader for Vega OS 261026-532N",
+  "firmware": {
+    "261002-515N": "/515N:user/release-keys",
+    "261017-529N": "/529N:user/release-keys",
+    "261026-532N": "/532N:user/release-keys",
+    "261111-536N": "/536N:user/release-keys"
+  },
+  "model": "AFTCA002",
+  "addresses": ["0xc0157728", "0xc015777c", "0xc012fdb0", "0xc010a660", "0xc010a640"],
+  "files": {
+    "module": {"path": "callie-chainload-261026-532N.ko"},
+    "client": {"path": "callie-chainload-ctl"}
+  }
+}

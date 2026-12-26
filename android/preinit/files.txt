@@ -1,0 +1,17 @@
+# Startup filesystem of the Android image. Packed by tools/cpio.py.
+dir bin 755
+file bin/busybox busybox 755
+file bin/callie-rx callie-rx 755
+file bin/ckpt stage0 755
+text autoreboot 644 0
+file callie-cmu.ko callie-mix-unpattern.ko 644
+dir dev 755
+file init init.sh 755
+dir lib 755
+file lib/ld-musl-armhf.so.1 ld-musl-armhf.so.1 755
+link lib/libc.musl-armv7.so.1 ld-musl-armhf.so.1 777
+dir newroot 755
+file openvega-watchdog openvega-watchdog 755
+file payload.size payload.size 644
+dir proc 755
+dir sys 755

@@ -1,0 +1,20 @@
+# init -> servicemanager -> zygote -> system_server -> SurfaceFlinger -> TV launcher.
+# Keeps app_process, framework jars, boot images and all APEX classpath jars.
+# Drops what a launcher-only boot does not need, to fit the 128 MiB loader cap
+# and leave RAM for the runtime (root lives in tmpfs).
+system/lib/libclang_rt.asan-arm-android.so
+system/lib/libsimpleperf_profcollect.so
+system/app/CtsShimPrebuilt
+system/priv-app/CtsShimPrivPrebuilt
+system/app/HTMLViewer
+system/app/WallpaperBackup
+system/app/SecureElement
+system/app/CompanionDeviceManager
+system/priv-app/DynamicSystemInstallationService
+system/priv-app/BackupRestoreConfirmation
+system/priv-app/StatementService
+system/priv-app/SoundPicker
+system/priv-app/MediaProviderLegacy
+system/framework/*.txt
+system/framework/*.prof
+system/framework/*.bprof

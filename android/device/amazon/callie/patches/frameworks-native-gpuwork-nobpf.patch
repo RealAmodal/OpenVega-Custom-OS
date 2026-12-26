@@ -1,0 +1,18 @@
+diff --git a/services/gpuservice/gpuwork/GpuWork.cpp b/services/gpuservice/gpuwork/GpuWork.cpp
+index 974ae38..b991b2b 100644
+--- a/services/gpuservice/gpuwork/GpuWork.cpp
++++ b/services/gpuservice/gpuwork/GpuWork.cpp
+@@ -118,6 +118,13 @@ GpuWork::~GpuWork() {
+ }
+ 
+ void GpuWork::initialize() {
++    // CALLIE-NOBPF: the 532N kernel has no bpf(); BpfMap() aborts when the
++    // pinned map is missing, so skip GPU work tracking entirely.
++    if (access("/sys/fs/bpf/map_gpu_work_gpu_work_map", F_OK) != 0) {
++        ALOGW("CALLIE-NOBPF: no gpu_work BPF map, GpuWork disabled");
++        return;
++    }
++
+     // Make sure BPF programs are loaded.
+     bpf::waitForProgsLoaded();
+ 

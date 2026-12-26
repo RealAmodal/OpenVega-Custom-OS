@@ -1,0 +1,84 @@
+diff --git a/service-t/native/libs/libnetworkstats/BpfNetworkStats.cpp b/service-t/native/libs/libnetworkstats/BpfNetworkStats.cpp
+index 9ebef4d..318058b 100644
+--- a/service-t/native/libs/libnetworkstats/BpfNetworkStats.cpp
++++ b/service-t/native/libs/libnetworkstats/BpfNetworkStats.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include <inttypes.h>
++#include <unistd.h>
+ #include <net/if.h>
+ #include <string.h>
+ #include <unordered_set>
+@@ -58,6 +59,8 @@ int bpfGetUidStatsInternal(uid_t uid, Stats* stats,
+ }
+ 
+ int bpfGetUidStats(uid_t uid, Stats* stats) {
++    /* CALLIE-NOBPF: BpfMap(path) aborts if the pinned map is missing (no bpf() in this kernel) */
++    if (access(APP_UID_STATS_MAP_PATH, F_OK) != 0) return -ENOENT;
+     BpfMapRO<uint32_t, StatsValue> appUidStatsMap(APP_UID_STATS_MAP_PATH);
+ 
+     if (!appUidStatsMap.isValid()) {
+@@ -100,6 +103,8 @@ int bpfGetIfaceStatsInternal(const char* iface, Stats* stats,
+ }
+ 
+ int bpfGetIfaceStats(const char* iface, Stats* stats) {
++    /* CALLIE-NOBPF: BpfMap(path) aborts if the pinned map is missing (no bpf() in this kernel) */
++    if (access(IFACE_STATS_MAP_PATH, F_OK) != 0) return -ENOENT;
+     BpfMapRO<uint32_t, StatsValue> ifaceStatsMap(IFACE_STATS_MAP_PATH);
+     int ret;
+     if (!ifaceStatsMap.isValid()) {
+@@ -107,6 +112,8 @@ int bpfGetIfaceStats(const char* iface, Stats* stats) {
+         ALOGE("get ifaceStats map fd failed: %s", strerror(errno));
+         return ret;
+     }
++    /* CALLIE-NOBPF: BpfMap(path) aborts if the pinned map is missing (no bpf() in this kernel) */
++    if (access(IFACE_INDEX_NAME_MAP_PATH, F_OK) != 0) return -ENOENT;
+     BpfMapRO<uint32_t, IfaceValue> ifaceIndexNameMap(IFACE_INDEX_NAME_MAP_PATH);
+     if (!ifaceIndexNameMap.isValid()) {
+         ret = -errno;
+@@ -186,6 +193,8 @@ int parseBpfNetworkStatsDetailInternal(std::vector<stats_line>* lines,
+ int parseBpfNetworkStatsDetail(std::vector<stats_line>* lines,
+                                const std::vector<std::string>& limitIfaces, int limitTag,
+                                int limitUid) {
++    /* CALLIE-NOBPF: BpfMap(path) aborts if the pinned map is missing (no bpf() in this kernel) */
++    if (access(IFACE_INDEX_NAME_MAP_PATH, F_OK) != 0) return -ENOENT;
+     BpfMapRO<uint32_t, IfaceValue> ifaceIndexNameMap(IFACE_INDEX_NAME_MAP_PATH);
+     if (!ifaceIndexNameMap.isValid()) {
+         int ret = -errno;
+@@ -193,6 +202,8 @@ int parseBpfNetworkStatsDetail(std::vector<stats_line>* lines,
+         return ret;
+     }
+ 
++    /* CALLIE-NOBPF: BpfMap(path) aborts if the pinned map is missing (no bpf() in this kernel) */
++    if (access(CONFIGURATION_MAP_PATH, F_OK) != 0) return -ENOENT;
+     BpfMapRO<uint32_t, uint32_t> configurationMap(CONFIGURATION_MAP_PATH);
+     if (!configurationMap.isValid()) {
+         int ret = -errno;
+@@ -206,6 +217,8 @@ int parseBpfNetworkStatsDetail(std::vector<stats_line>* lines,
+         return -configuration.error().code();
+     }
+     const char* statsMapPath = STATS_MAP_PATH[configuration.value()];
++    /* CALLIE-NOBPF: BpfMap(path) aborts if the pinned map is missing (no bpf() in this kernel) */
++    if (access(statsMapPath, F_OK) != 0) return -ENOENT;
+     BpfMap<StatsKey, StatsValue> statsMap(statsMapPath);
+     if (!statsMap.isValid()) {
+         int ret = -errno;
+@@ -263,6 +276,8 @@ int parseBpfNetworkStatsDevInternal(std::vector<stats_line>* lines,
+ 
+ int parseBpfNetworkStatsDev(std::vector<stats_line>* lines) {
+     int ret = 0;
++    /* CALLIE-NOBPF: BpfMap(path) aborts if the pinned map is missing (no bpf() in this kernel) */
++    if (access(IFACE_INDEX_NAME_MAP_PATH, F_OK) != 0) return -ENOENT;
+     BpfMapRO<uint32_t, IfaceValue> ifaceIndexNameMap(IFACE_INDEX_NAME_MAP_PATH);
+     if (!ifaceIndexNameMap.isValid()) {
+         ret = -errno;
+@@ -270,6 +285,8 @@ int parseBpfNetworkStatsDev(std::vector<stats_line>* lines) {
+         return ret;
+     }
+ 
++    /* CALLIE-NOBPF: BpfMap(path) aborts if the pinned map is missing (no bpf() in this kernel) */
++    if (access(IFACE_STATS_MAP_PATH, F_OK) != 0) return -ENOENT;
+     BpfMapRO<uint32_t, StatsValue> ifaceStatsMap(IFACE_STATS_MAP_PATH);
+     if (!ifaceStatsMap.isValid()) {
+         ret = -errno;

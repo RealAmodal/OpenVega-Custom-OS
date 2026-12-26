@@ -1,0 +1,3 @@
+# Root, /system, /vendor and /product are unpacked in the initramfs.
+# No entry carries first_stage_mount, so first-stage mount is skipped.
+tmpfs   /mnt/callie   tmpfs   nosuid,nodev,noexec   defaults

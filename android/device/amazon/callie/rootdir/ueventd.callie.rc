@@ -1,0 +1,10 @@
+/dev/dri/card*            0666   system     graphics
+/dev/dri/renderD*         0666   system     graphics
+/dev/dma_heap/system      0444   system     system
+/dev/watchdog             0600   root       root
+/dev/watchdog0            0600   root       root
+/dev/uinput               0660   system     bluetooth
+/dev/input/*              0660   root       input
+
+# MT7663 Bluetooth (vendor btmtksdio): H4 stream for the BT HAL (libbt-vendor)
+/dev/stpbt                0660   bluetooth  bluetooth

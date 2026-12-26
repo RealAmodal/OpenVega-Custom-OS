@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Callie MT8698: one PCM output to HDMI (ALSA card 0 "mt-snd-card",
+     device 0 HDMI_Playback) through the tinyalsa primary HAL. The stock TV file
+     also declares "direct" and "tunnel" (HW_AV_SYNC) outputs; with a HAL that
+     has no pause/resume, AudioFlinger aborts on the tunnel output
+     ("HW_AV_SYNC requested but HAL does not implement pause and resume"). -->
+<module name="primary" halVersion="2.0">
+    <attachedDevices>
+        <item>Out Aux Digital</item>
+    </attachedDevices>
+    <defaultOutputDevice>Out Aux Digital</defaultOutputDevice>
+    <mixPorts>
+        <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY">
+            <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </mixPort>
+    </mixPorts>
+    <devicePorts>
+        <devicePort tagName="Out Aux Digital" type="AUDIO_DEVICE_OUT_AUX_DIGITAL" role="sink">
+            <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </devicePort>
+    </devicePorts>
+    <routes>
+        <route type="mix" sink="Out Aux Digital" sources="primary output"/>
+    </routes>
+</module>

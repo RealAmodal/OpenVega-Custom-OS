@@ -1,0 +1,59 @@
+diff --git a/server/Controllers.cpp b/server/Controllers.cpp
+index 00ee186..1e95359 100644
+--- a/server/Controllers.cpp
++++ b/server/Controllers.cpp
+@@ -284,7 +284,9 @@ void Controllers::init() {
+         // As such simply exit netd.  This may crash loop the system, but by failing
+         // to bootup we will trigger rollback and thus this offers us protection against
+         // a mainline update breaking things.
+-        exit(1);
++        // CALLIE-NOBPF: the 532N kernel lacks bpf()/xt_bpf, so this ruleset can
++        // never load; continue without bandwidth accounting.
++        gLog.error("CALLIE-NOBPF: continuing without BandwidthController");
+     }
+     gLog.info("Enabling bandwidth control: %" PRId64 "us", s.getTimeAndResetUs());
+ 
+diff --git a/server/main.cpp b/server/main.cpp
+index 0e81d4e..7b3f99b 100644
+--- a/server/main.cpp
++++ b/server/main.cpp
+@@ -133,10 +133,12 @@ int main() {
+     }
+ 
+     if (libnetd_updatable_init(cg2_path.c_str())) {
+-        ALOGE("libnetd_updatable_init failed");
+-        exit(1);
++        // CALLIE-NOBPF: the 532N kernel has no bpf() syscall; run without the
++        // BPF traffic accounting instead of crash-looping netd (and zygote).
++        ALOGE("libnetd_updatable_init failed (CALLIE-NOBPF: continuing without BPF)");
++    } else {
++        gLog.info("libnetd_updatable_init success");
+     }
+-    gLog.info("libnetd_updatable_init success");
+ 
+     NetlinkManager *nm = NetlinkManager::Instance();
+     if (nm == nullptr) {
+@@ -157,14 +159,15 @@ int main() {
+     {
+         auto result = makeNFLogListener();
+         if (!isOk(result)) {
+-            ALOGE("Unable to create NFLogListener: %s", toString(result).c_str());
+-            exit(1);
+-        }
+-        logListener = std::move(result.value());
+-        auto status = gCtls->wakeupCtrl.init(logListener.get());
+-        if (!isOk(result)) {
+-            gLog.error("Unable to init WakeupController: %s", toString(result).c_str());
+-            // We can still continue without wakeup packet logging.
++            // CALLIE: continue without NFLOG wakeup packet logging.
++            ALOGE("Unable to create NFLogListener: %s (CALLIE: continuing)", toString(result).c_str());
++        } else {
++            logListener = std::move(result.value());
++            auto status = gCtls->wakeupCtrl.init(logListener.get());
++            if (!isOk(result)) {
++                gLog.error("Unable to init WakeupController: %s", toString(result).c_str());
++                // We can still continue without wakeup packet logging.
++            }
+         }
+     }
+ 

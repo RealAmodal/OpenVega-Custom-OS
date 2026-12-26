@@ -1,0 +1,28 @@
+{
+  "format": "openvega-image-1",
+  "name": "Linux",
+  "models": ["AFTCA002"],
+  "bootargs": "clk_ignore_unused loglevel=8 console=tty0 console=ttyS1,921600n1 earlycon=uart8250,mmio32,0x11002400 alignment=3 ro rdinit=/init y_cable=0 usb_extconn=1 cgroup.memory=nokmem ramoops.mem_address=0x59410000 ramoops.mem_size=0x10000 ramoops.console_size=0x10000 ramoops.ftrace_size=0 ramoops.pmsg_size=0 openvega.mode=custom-hdmi openvega.internal_storage=disabled",
+  "devicetree": [
+    ["/firmware/optee", "status", "okay"],
+    ["/mtee", "status", "okay"],
+    ["/soc/gce-mbox-svp@10228000", "status", "disabled"],
+    ["/soc/mmc@11230000", "status", "disabled"],
+    ["/soc/mmc@11240000", "status", "disabled"],
+    ["/soc/audio-controller@11228000", "status", "disabled"],
+    ["/sound", "status", "disabled"]
+  ],
+  "usb": {
+    "serial": "OPENVEGA001",
+    "ready": "CALLIE-VERIFY-END mask=0x3f",
+    "seconds": 60
+  },
+  "files": {
+    "kernel": {
+      "path": "kernel.zImage"
+    },
+    "initramfs": {
+      "path": "initramfs.cpio.gz"
+    }
+  }
+}

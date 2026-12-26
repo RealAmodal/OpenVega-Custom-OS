@@ -1,0 +1,30 @@
+{
+  "format": "openvega-image-1",
+  "name": "Android",
+  "models": ["AFTCA002"],
+  "bootargs": "clk_ignore_unused loglevel=8 console=tty0 console=ttyS1,921600n1 earlycon=uart8250,mmio32,0x11002400 alignment=3 rdinit=/init y_cable=0 usb_extconn=1 cgroup.memory=nokmem ramoops.mem_address=0x59410000 ramoops.mem_size=0x10000 ramoops.console_size=0x10000 ramoops.ftrace_size=0 ramoops.pmsg_size=0 printk.devkmsg=on binder.devices=binder,hwbinder,vndbinder androidboot.hardware=callie androidboot.selinux=permissive",
+  "devicetree": [
+    ["/firmware/optee", "status", "okay"],
+    ["/mtee", "status", "okay"],
+    ["/soc/gce-mbox-svp@10228000", "status", "disabled"],
+    ["/soc/mmc@11230000", "status", "disabled"],
+    ["/soc/mmc@11240000", "status", "disabled"]
+  ],
+  "usb": {
+    "serial": "CALLIEAOSP01",
+    "ready": "CALLIE-M5-BOOT-COMPLETED",
+    "seconds": 300,
+    "keys": true
+  },
+  "files": {
+    "kernel": {
+      "path": "kernel.zImage"
+    },
+    "initramfs": {
+      "path": "initramfs.cpio.gz"
+    },
+    "filesystem": {
+      "path": "filesystem.cpio.xz"
+    }
+  }
+}

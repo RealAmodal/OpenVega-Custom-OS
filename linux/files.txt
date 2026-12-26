@@ -1,0 +1,532 @@
+# Startup filesystem of the Linux image. Packed by tools/cpio.py.
+# "alpine/" is the Alpine Linux 3.20 mini root filesystem for armv7.
+dir bin 755
+link bin/arch /bin/busybox 777
+link bin/ash /bin/busybox 777
+link bin/base64 /bin/busybox 777
+link bin/bbconfig /bin/busybox 777
+file bin/busybox alpine/bin/busybox 755
+file bin/callie-hdmi-card callie-hdmi-card 755
+link bin/cat /bin/busybox 777
+link bin/chattr /bin/busybox 777
+link bin/chgrp /bin/busybox 777
+link bin/chmod /bin/busybox 777
+link bin/chown /bin/busybox 777
+link bin/ckpt /init 777
+link bin/cp /bin/busybox 777
+link bin/date /bin/busybox 777
+link bin/dd /bin/busybox 777
+link bin/df /bin/busybox 777
+link bin/dmesg /bin/busybox 777
+link bin/dnsdomainname /bin/busybox 777
+link bin/dumpkmap /bin/busybox 777
+link bin/echo /bin/busybox 777
+link bin/egrep /bin/busybox 777
+link bin/false /bin/busybox 777
+link bin/fatattr /bin/busybox 777
+link bin/fdflush /bin/busybox 777
+link bin/fgrep /bin/busybox 777
+link bin/fsync /bin/busybox 777
+link bin/getopt /bin/busybox 777
+link bin/grep /bin/busybox 777
+link bin/gunzip /bin/busybox 777
+link bin/gzip /bin/busybox 777
+link bin/hostname /bin/busybox 777
+link bin/ionice /bin/busybox 777
+link bin/iostat /bin/busybox 777
+link bin/ipcalc /bin/busybox 777
+link bin/kbd_mode /bin/busybox 777
+link bin/kill /bin/busybox 777
+link bin/link /bin/busybox 777
+link bin/linux32 /bin/busybox 777
+link bin/linux64 /bin/busybox 777
+link bin/ln /bin/busybox 777
+link bin/login /bin/busybox 777
+link bin/ls /bin/busybox 777
+link bin/lsattr /bin/busybox 777
+link bin/lzop /bin/busybox 777
+link bin/makemime /bin/busybox 777
+link bin/mkdir /bin/busybox 777
+link bin/mknod /bin/busybox 777
+link bin/mktemp /bin/busybox 777
+link bin/more /bin/busybox 777
+link bin/mount /bin/busybox 777
+link bin/mountpoint /bin/busybox 777
+link bin/mpstat /bin/busybox 777
+link bin/mv /bin/busybox 777
+link bin/netstat /bin/busybox 777
+link bin/nice /bin/busybox 777
+link bin/pidof /bin/busybox 777
+link bin/ping /bin/busybox 777
+link bin/ping6 /bin/busybox 777
+link bin/pipe_progress /bin/busybox 777
+link bin/printenv /bin/busybox 777
+link bin/ps /bin/busybox 777
+link bin/pwd /bin/busybox 777
+link bin/reformime /bin/busybox 777
+link bin/rev /bin/busybox 777
+link bin/rm /bin/busybox 777
+link bin/rmdir /bin/busybox 777
+link bin/run-parts /bin/busybox 777
+link bin/sed /bin/busybox 777
+link bin/setpriv /bin/busybox 777
+link bin/setserial /bin/busybox 777
+link bin/sh /bin/busybox 777
+link bin/sleep /bin/busybox 777
+link bin/stat /bin/busybox 777
+link bin/stty /bin/busybox 777
+link bin/su /bin/busybox 777
+link bin/sync /bin/busybox 777
+link bin/tar /bin/busybox 777
+link bin/touch /bin/busybox 777
+link bin/true /bin/busybox 777
+link bin/umount /bin/busybox 777
+link bin/uname /bin/busybox 777
+link bin/usleep /bin/busybox 777
+link bin/watch /bin/busybox 777
+link bin/zcat /bin/busybox 777
+dir dev 755
+dir etc 755
+file etc/alpine-release alpine/etc/alpine-release 644
+dir etc/apk 755
+file etc/apk/arch alpine/etc/apk/arch 644
+dir etc/apk/keys 755
+file etc/apk/keys/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub alpine/etc/apk/keys/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub 644
+file etc/apk/keys/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub alpine/etc/apk/keys/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub 644
+file etc/apk/keys/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub alpine/etc/apk/keys/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub 644
+file etc/apk/keys/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub alpine/etc/apk/keys/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub 644
+file etc/apk/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub alpine/etc/apk/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub 644
+dir etc/apk/protected_paths.d 755
+file etc/apk/repositories alpine/etc/apk/repositories 644
+file etc/apk/world alpine/etc/apk/world 644
+dir etc/busybox-paths.d 755
+file etc/busybox-paths.d/busybox alpine/etc/busybox-paths.d/busybox 644
+file etc/callie-stage0.sha256 callie-stage0.sha256 644
+dir etc/crontabs 755
+file etc/crontabs/root alpine/etc/crontabs/root 600
+file etc/expected-kernel-banner expected-kernel-banner 644
+file etc/fstab alpine/etc/fstab 644
+file etc/group alpine/etc/group 644
+file etc/hostname alpine/etc/hostname 644
+file etc/hosts alpine/etc/hosts 644
+file etc/inittab alpine/etc/inittab 644
+file etc/issue alpine/etc/issue 644
+dir etc/logrotate.d 755
+file etc/logrotate.d/acpid alpine/etc/logrotate.d/acpid 644
+dir etc/modprobe.d 755
+file etc/modprobe.d/aliases.conf alpine/etc/modprobe.d/aliases.conf 644
+file etc/modprobe.d/blacklist.conf alpine/etc/modprobe.d/blacklist.conf 644
+file etc/modprobe.d/i386.conf alpine/etc/modprobe.d/i386.conf 644
+file etc/modprobe.d/kms.conf alpine/etc/modprobe.d/kms.conf 644
+file etc/modules alpine/etc/modules 644
+dir etc/modules-load.d 755
+file etc/motd alpine/etc/motd 644
+link etc/mtab /proc/mounts 777
+dir etc/network 755
+dir etc/network/if-down.d 755
+dir etc/network/if-post-down.d 755
+dir etc/network/if-post-up.d 755
+dir etc/network/if-pre-down.d 755
+dir etc/network/if-pre-up.d 755
+dir etc/network/if-up.d 755
+file etc/network/if-up.d/dad alpine/etc/network/if-up.d/dad 775
+file etc/nsswitch.conf alpine/etc/nsswitch.conf 644
+dir etc/opt 755
+file etc/os-release alpine/etc/os-release 644
+file etc/passwd alpine/etc/passwd 644
+dir etc/periodic 755
+dir etc/periodic/15min 755
+dir etc/periodic/daily 755
+dir etc/periodic/hourly 755
+dir etc/periodic/monthly 755
+dir etc/periodic/weekly 755
+file etc/profile alpine/etc/profile 644
+dir etc/profile.d 755
+file etc/profile.d/20locale.sh alpine/etc/profile.d/20locale.sh 644
+file etc/profile.d/README alpine/etc/profile.d/README 644
+file etc/profile.d/color_prompt.sh.disabled alpine/etc/profile.d/color_prompt.sh.disabled 644
+file etc/protocols alpine/etc/protocols 644
+dir etc/secfixes.d 755
+file etc/secfixes.d/alpine alpine/etc/secfixes.d/alpine 644
+file etc/securetty alpine/etc/securetty 644
+file etc/services alpine/etc/services 644
+file etc/shadow alpine/etc/shadow 640
+file etc/shells alpine/etc/shells 644
+dir etc/ssl 755
+link etc/ssl/cert.pem certs/ca-certificates.crt 777
+dir etc/ssl/certs 755
+file etc/ssl/certs/ca-certificates.crt alpine/etc/ssl/certs/ca-certificates.crt 644
+file etc/ssl/ct_log_list.cnf alpine/etc/ssl/ct_log_list.cnf 644
+file etc/ssl/ct_log_list.cnf.dist alpine/etc/ssl/ct_log_list.cnf.dist 644
+file etc/ssl/openssl.cnf alpine/etc/ssl/openssl.cnf 644
+file etc/ssl/openssl.cnf.dist alpine/etc/ssl/openssl.cnf.dist 644
+dir etc/ssl/private 755
+dir etc/ssl1.1 755
+link etc/ssl1.1/cert.pem /etc/ssl/cert.pem 777
+link etc/ssl1.1/certs /etc/ssl/certs 777
+file etc/sysctl.conf alpine/etc/sysctl.conf 644
+dir etc/sysctl.d 755
+dir etc/udhcpc 755
+file etc/udhcpc/udhcpc.conf alpine/etc/udhcpc/udhcpc.conf 644
+dir home 755
+file init stage0 755
+file init.sh init.sh 755
+dir lib 755
+dir lib/apk 755
+dir lib/apk/db 755
+file lib/apk/db/installed alpine/lib/apk/db/installed 644
+file lib/apk/db/lock alpine/lib/apk/db/lock 600
+file lib/apk/db/scripts.tar alpine/lib/apk/db/scripts.tar 644
+file lib/apk/db/triggers alpine/lib/apk/db/triggers 644
+dir lib/apk/exec 755
+dir lib/firmware 755
+file lib/ld-musl-armhf.so.1 alpine/lib/ld-musl-armhf.so.1 755
+file lib/libapk.so.2.14.0 alpine/lib/libapk.so.2.14.0 755
+link lib/libc.musl-armv7.so.1 ld-musl-armhf.so.1 777
+file lib/libcrypto.so.3 alpine/lib/libcrypto.so.3 755
+file lib/libssl.so.3 alpine/lib/libssl.so.3 755
+link lib/libz.so.1 libz.so.1.3.1 777
+file lib/libz.so.1.3.1 alpine/lib/libz.so.1.3.1 755
+dir lib/modules-load.d 755
+dir lib/sysctl.d 755
+file lib/sysctl.d/00-alpine.conf alpine/lib/sysctl.d/00-alpine.conf 644
+dir media 755
+dir media/cdrom 755
+dir media/floppy 755
+dir media/usb 755
+dir mnt 755
+file openvega-kms openvega-kms 755
+file openvega-watchdog openvega-watchdog 755
+dir opt 755
+dir proc 755
+dir root 700
+dir run 755
+dir sbin 755
+link sbin/acpid /bin/busybox 777
+link sbin/adjtimex /bin/busybox 777
+file sbin/apk alpine/sbin/apk 755
+link sbin/arp /bin/busybox 777
+link sbin/blkid /bin/busybox 777
+link sbin/blockdev /bin/busybox 777
+link sbin/depmod /bin/busybox 777
+link sbin/fbsplash /bin/busybox 777
+link sbin/fdisk /bin/busybox 777
+link sbin/findfs /bin/busybox 777
+link sbin/fsck /bin/busybox 777
+link sbin/fstrim /bin/busybox 777
+link sbin/getty /bin/busybox 777
+link sbin/halt /bin/busybox 777
+link sbin/hwclock /bin/busybox 777
+link sbin/ifconfig /bin/busybox 777
+link sbin/ifdown /bin/busybox 777
+link sbin/ifenslave /bin/busybox 777
+link sbin/ifup /bin/busybox 777
+link sbin/init /bin/busybox 777
+link sbin/inotifyd /bin/busybox 777
+link sbin/insmod /bin/busybox 777
+link sbin/ip /bin/busybox 777
+link sbin/ipaddr /bin/busybox 777
+link sbin/iplink /bin/busybox 777
+link sbin/ipneigh /bin/busybox 777
+link sbin/iproute /bin/busybox 777
+link sbin/iprule /bin/busybox 777
+link sbin/iptunnel /bin/busybox 777
+link sbin/klogd /bin/busybox 777
+file sbin/ldconfig alpine/sbin/ldconfig 755
+link sbin/loadkmap /bin/busybox 777
+link sbin/logread /bin/busybox 777
+link sbin/losetup /bin/busybox 777
+link sbin/lsmod /bin/busybox 777
+link sbin/mdev /bin/busybox 777
+link sbin/mkdosfs /bin/busybox 777
+link sbin/mkfs.vfat /bin/busybox 777
+link sbin/mkswap /bin/busybox 777
+link sbin/modinfo /bin/busybox 777
+link sbin/modprobe /bin/busybox 777
+link sbin/nameif /bin/busybox 777
+link sbin/nologin /bin/busybox 777
+link sbin/pivot_root /bin/busybox 777
+link sbin/poweroff /bin/busybox 777
+link sbin/raidautorun /bin/busybox 777
+link sbin/reboot /bin/busybox 777
+link sbin/rmmod /bin/busybox 777
+link sbin/route /bin/busybox 777
+link sbin/setconsole /bin/busybox 777
+link sbin/slattach /bin/busybox 777
+link sbin/swapoff /bin/busybox 777
+link sbin/swapon /bin/busybox 777
+link sbin/switch_root /bin/busybox 777
+link sbin/sysctl /bin/busybox 777
+link sbin/syslogd /bin/busybox 777
+link sbin/tunctl /bin/busybox 777
+link sbin/udhcpc /bin/busybox 777
+link sbin/vconfig /bin/busybox 777
+link sbin/watchdog /bin/busybox 777
+link sbin/zcip /bin/busybox 777
+dir srv 755
+dir sys 755
+dir tmp 1777
+dir usr 755
+dir usr/bin 755
+link usr/bin/[ /bin/busybox 777
+link usr/bin/[[ /bin/busybox 777
+link usr/bin/awk /bin/busybox 777
+link usr/bin/basename /bin/busybox 777
+link usr/bin/bc /bin/busybox 777
+link usr/bin/beep /bin/busybox 777
+link usr/bin/blkdiscard /bin/busybox 777
+link usr/bin/bunzip2 /bin/busybox 777
+link usr/bin/bzcat /bin/busybox 777
+link usr/bin/bzip2 /bin/busybox 777
+link usr/bin/cal /bin/busybox 777
+link usr/bin/chvt /bin/busybox 777
+link usr/bin/cksum /bin/busybox 777
+link usr/bin/clear /bin/busybox 777
+link usr/bin/cmp /bin/busybox 777
+link usr/bin/comm /bin/busybox 777
+link usr/bin/cpio /bin/busybox 777
+link usr/bin/crontab /bin/busybox 777
+link usr/bin/cryptpw /bin/busybox 777
+link usr/bin/cut /bin/busybox 777
+link usr/bin/dc /bin/busybox 777
+link usr/bin/deallocvt /bin/busybox 777
+link usr/bin/diff /bin/busybox 777
+link usr/bin/dirname /bin/busybox 777
+link usr/bin/dos2unix /bin/busybox 777
+link usr/bin/du /bin/busybox 777
+link usr/bin/eject /bin/busybox 777
+link usr/bin/env /bin/busybox 777
+link usr/bin/expand /bin/busybox 777
+link usr/bin/expr /bin/busybox 777
+link usr/bin/factor /bin/busybox 777
+link usr/bin/fallocate /bin/busybox 777
+link usr/bin/find /bin/busybox 777
+link usr/bin/flock /bin/busybox 777
+link usr/bin/fold /bin/busybox 777
+link usr/bin/free /bin/busybox 777
+link usr/bin/fuser /bin/busybox 777
+file usr/bin/getconf alpine/usr/bin/getconf 755
+file usr/bin/getent alpine/usr/bin/getent 755
+link usr/bin/groups /bin/busybox 777
+link usr/bin/hd /bin/busybox 777
+link usr/bin/head /bin/busybox 777
+link usr/bin/hexdump /bin/busybox 777
+link usr/bin/hostid /bin/busybox 777
+file usr/bin/iconv alpine/usr/bin/iconv 755
+link usr/bin/id /bin/busybox 777
+link usr/bin/install /bin/busybox 777
+link usr/bin/ipcrm /bin/busybox 777
+link usr/bin/ipcs /bin/busybox 777
+link usr/bin/killall /bin/busybox 777
+link usr/bin/last /bin/busybox 777
+file usr/bin/ldd alpine/usr/bin/ldd 755
+link usr/bin/less /bin/busybox 777
+link usr/bin/logger /bin/busybox 777
+link usr/bin/lsof /bin/busybox 777
+link usr/bin/lsusb /bin/busybox 777
+link usr/bin/lzcat /bin/busybox 777
+link usr/bin/lzma /bin/busybox 777
+link usr/bin/lzopcat /bin/busybox 777
+link usr/bin/md5sum /bin/busybox 777
+link usr/bin/mesg /bin/busybox 777
+link usr/bin/microcom /bin/busybox 777
+link usr/bin/mkfifo /bin/busybox 777
+link usr/bin/mkpasswd /bin/busybox 777
+link usr/bin/nc /bin/busybox 777
+link usr/bin/nl /bin/busybox 777
+link usr/bin/nmeter /bin/busybox 777
+link usr/bin/nohup /bin/busybox 777
+link usr/bin/nproc /bin/busybox 777
+link usr/bin/nsenter /bin/busybox 777
+link usr/bin/nslookup /bin/busybox 777
+link usr/bin/od /bin/busybox 777
+link usr/bin/openvt /bin/busybox 777
+link usr/bin/passwd /bin/busybox 777
+link usr/bin/paste /bin/busybox 777
+link usr/bin/pgrep /bin/busybox 777
+link usr/bin/pkill /bin/busybox 777
+link usr/bin/pmap /bin/busybox 777
+link usr/bin/printf /bin/busybox 777
+link usr/bin/pscan /bin/busybox 777
+link usr/bin/pstree /bin/busybox 777
+link usr/bin/pwdx /bin/busybox 777
+link usr/bin/readlink /bin/busybox 777
+link usr/bin/realpath /bin/busybox 777
+link usr/bin/renice /bin/busybox 777
+link usr/bin/reset /bin/busybox 777
+link usr/bin/resize /bin/busybox 777
+file usr/bin/scanelf alpine/usr/bin/scanelf 755
+link usr/bin/seq /bin/busybox 777
+link usr/bin/setkeycodes /bin/busybox 777
+link usr/bin/setsid /bin/busybox 777
+link usr/bin/sha1sum /bin/busybox 777
+link usr/bin/sha256sum /bin/busybox 777
+link usr/bin/sha3sum /bin/busybox 777
+link usr/bin/sha512sum /bin/busybox 777
+link usr/bin/showkey /bin/busybox 777
+link usr/bin/shred /bin/busybox 777
+link usr/bin/shuf /bin/busybox 777
+link usr/bin/sort /bin/busybox 777
+link usr/bin/split /bin/busybox 777
+file usr/bin/ssl_client alpine/usr/bin/ssl_client 755
+link usr/bin/strings /bin/busybox 777
+link usr/bin/sum /bin/busybox 777
+link usr/bin/tac /bin/busybox 777
+link usr/bin/tail /bin/busybox 777
+link usr/bin/tee /bin/busybox 777
+link usr/bin/test /bin/busybox 777
+link usr/bin/time /bin/busybox 777
+link usr/bin/timeout /bin/busybox 777
+link usr/bin/top /bin/busybox 777
+link usr/bin/tr /bin/busybox 777
+link usr/bin/traceroute /bin/busybox 777
+link usr/bin/traceroute6 /bin/busybox 777
+link usr/bin/tree /bin/busybox 777
+link usr/bin/truncate /bin/busybox 777
+link usr/bin/tty /bin/busybox 777
+link usr/bin/ttysize /bin/busybox 777
+link usr/bin/udhcpc6 /bin/busybox 777
+link usr/bin/unexpand /bin/busybox 777
+link usr/bin/uniq /bin/busybox 777
+link usr/bin/unix2dos /bin/busybox 777
+link usr/bin/unlink /bin/busybox 777
+link usr/bin/unlzma /bin/busybox 777
+link usr/bin/unlzop /bin/busybox 777
+link usr/bin/unshare /bin/busybox 777
+link usr/bin/unxz /bin/busybox 777
+link usr/bin/unzip /bin/busybox 777
+link usr/bin/uptime /bin/busybox 777
+link usr/bin/uudecode /bin/busybox 777
+link usr/bin/uuencode /bin/busybox 777
+link usr/bin/vi /bin/busybox 777
+link usr/bin/vlock /bin/busybox 777
+link usr/bin/volname /bin/busybox 777
+link usr/bin/wc /bin/busybox 777
+link usr/bin/wget /bin/busybox 777
+link usr/bin/which /bin/busybox 777
+link usr/bin/who /bin/busybox 777
+link usr/bin/whoami /bin/busybox 777
+link usr/bin/whois /bin/busybox 777
+link usr/bin/xargs /bin/busybox 777
+link usr/bin/xxd /bin/busybox 777
+link usr/bin/xzcat /bin/busybox 777
+link usr/bin/yes /bin/busybox 777
+dir usr/lib 755
+dir usr/lib/engines-3 755
+file usr/lib/engines-3/afalg.so alpine/usr/lib/engines-3/afalg.so 755
+file usr/lib/engines-3/capi.so alpine/usr/lib/engines-3/capi.so 755
+file usr/lib/engines-3/loader_attic.so alpine/usr/lib/engines-3/loader_attic.so 755
+file usr/lib/engines-3/padlock.so alpine/usr/lib/engines-3/padlock.so 755
+link usr/lib/libcrypto.so.3 ../../lib/libcrypto.so.3 777
+link usr/lib/libssl.so.3 ../../lib/libssl.so.3 777
+dir usr/lib/modules-load.d 755
+dir usr/lib/ossl-modules 755
+file usr/lib/ossl-modules/legacy.so alpine/usr/lib/ossl-modules/legacy.so 755
+dir usr/local 755
+dir usr/local/bin 755
+dir usr/local/lib 755
+dir usr/local/share 755
+dir usr/sbin 755
+link usr/sbin/add-shell /bin/busybox 777
+link usr/sbin/addgroup /bin/busybox 777
+link usr/sbin/adduser /bin/busybox 777
+link usr/sbin/arping /bin/busybox 777
+link usr/sbin/brctl /bin/busybox 777
+link usr/sbin/chpasswd /bin/busybox 777
+link usr/sbin/chroot /bin/busybox 777
+link usr/sbin/crond /bin/busybox 777
+link usr/sbin/delgroup /bin/busybox 777
+link usr/sbin/deluser /bin/busybox 777
+link usr/sbin/ether-wake /bin/busybox 777
+link usr/sbin/fbset /bin/busybox 777
+link usr/sbin/killall5 /bin/busybox 777
+link usr/sbin/loadfont /bin/busybox 777
+link usr/sbin/nanddump /bin/busybox 777
+link usr/sbin/nandwrite /bin/busybox 777
+link usr/sbin/nbd-client /bin/busybox 777
+link usr/sbin/ntpd /bin/busybox 777
+link usr/sbin/partprobe /bin/busybox 777
+link usr/sbin/rdate /bin/busybox 777
+link usr/sbin/rdev /bin/busybox 777
+link usr/sbin/readahead /bin/busybox 777
+link usr/sbin/remove-shell /bin/busybox 777
+link usr/sbin/rfkill /bin/busybox 777
+link usr/sbin/sendmail /bin/busybox 777
+link usr/sbin/setfont /bin/busybox 777
+link usr/sbin/setlogcons /bin/busybox 777
+dir usr/share 755
+dir usr/share/apk 755
+dir usr/share/apk/keys 755
+dir usr/share/apk/keys/aarch64 755
+link usr/share/apk/keys/aarch64/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub ../alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub 777
+link usr/share/apk/keys/aarch64/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub ../alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub 777
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub 644
+file usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub alpine/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub 644
+dir usr/share/apk/keys/armhf 755
+link usr/share/apk/keys/armhf/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub ../alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub 777
+link usr/share/apk/keys/armhf/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub ../alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub 777
+dir usr/share/apk/keys/armv7 755
+link usr/share/apk/keys/armv7/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub ../alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub 777
+link usr/share/apk/keys/armv7/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub ../alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub 777
+dir usr/share/apk/keys/mips64 755
+link usr/share/apk/keys/mips64/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub ../alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub 777
+dir usr/share/apk/keys/ppc64le 755
+link usr/share/apk/keys/ppc64le/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub ../alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub 777
+link usr/share/apk/keys/ppc64le/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub ../alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub 777
+dir usr/share/apk/keys/riscv64 755
+link usr/share/apk/keys/riscv64/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub ../alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub 777
+link usr/share/apk/keys/riscv64/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub ../alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub 777
+dir usr/share/apk/keys/s390x 755
+link usr/share/apk/keys/s390x/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub ../alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub 777
+link usr/share/apk/keys/s390x/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub ../alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub 777
+dir usr/share/apk/keys/x86 755
+link usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub ../alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub 777
+link usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub ../alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub 777
+link usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub ../alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub 777
+dir usr/share/apk/keys/x86_64 755
+link usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub ../alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub 777
+link usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub ../alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub 777
+link usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub ../alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub 777
+dir usr/share/man 755
+dir usr/share/misc 755
+dir usr/share/udhcpc 755
+file usr/share/udhcpc/default.script alpine/usr/share/udhcpc/default.script 755
+dir var 755
+dir var/cache 755
+dir var/cache/apk 755
+dir var/cache/misc 755
+dir var/empty 755
+dir var/lib 755
+dir var/lib/misc 755
+dir var/local 755
+dir var/lock 755
+dir var/lock/subsys 755
+dir var/log 755
+dir var/mail 755
+dir var/opt 755
+link var/run /run 777
+dir var/spool 755
+dir var/spool/cron 755
+link var/spool/cron/crontabs /etc/crontabs 777
+link var/spool/mail /var/mail 777
+dir var/tmp 1777
+node dev/console 600 c 5 1
+node dev/null 666 c 1 3
+file etc/autoreboot autoreboot 644
+dir lib/callie 755
+file lib/callie/cmu.ko callie-mix-unpattern.ko 644

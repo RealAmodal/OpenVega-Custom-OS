@@ -1,0 +1,13 @@
+BOOT: RAM-ONLY CUSTOM KERNEL 6.1.25 (LOADER HANDOFF TEST)
+DTB: MT8698 FULL DEVICE TREE / EMMC DISABLED
+INIT: /init PID 1 -> callie-hdmi-card
+DRM: /dev/dri/card0  HDMI-A-1  1920x1080 XRGB8888 DUMB
+WATCHDOG: SERVICED
+USB: ACM GADGET /dev/ttyGS0
+	tab + UTF-8 café + a long line that is truncated at the right edge of the card ...... END
+LINE 8
+LINE 9
+LINE 10
+LINE 11
+LINE 12
+LINE 13 MUST NOT APPEAR

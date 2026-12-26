@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Static overlay for framework-res, installed in /vendor/overlay and signed with the AOSP test key. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.callie.overlay.framework">
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="900"/>
+    <application android:hasCode="false"/>
+</manifest>

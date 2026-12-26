@@ -1,0 +1,1014 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/*
+ * callie-hdmi-card: full-screen status card over DRM/KMS (card0, HDMI-A-1,
+ * 1920x1080).
+ *
+ *   callie-hdmi-card <textfile>                 show card on HDMI, never exits
+ *   callie-hdmi-card --ppm out.ppm <textfile>   render one frame to a PPM file
+ *
+ * KMS sequence:
+ *   GETRESOURCES -> GETCONNECTOR (count, then fill) -> GETENCODER -> CRTC
+ *   -> CREATE_DUMB -> ADDFB (32 bpp / depth 24 = XRGB8888) -> MAP_DUMB
+ *   -> mmap -> paint -> msync -> SETCRTC
+ * Additions: wait up to 30 s for card0, per-second in-place redraw followed by
+ * DIRTYFB (ENOSYS ignored), a GETCRTC check that re-issues SETCRTC if our
+ * framebuffer is no longer scanned out, and setup retry every 5 s.
+ * Raw kernel uapi ioctls only; no libdrm.
+ *
+ * Font: X11 misc-fixed 8x13 bold (-Misc-Fixed-Bold-R-Normal--13-120-75-75-
+ * C-80-ISO10646-1, "Public domain font.  Share and enjoy."), ASCII 0x20-0x7e,
+ * placed in 8x16 cells (baseline on row 13).
+ */
+#define _GNU_SOURCE
+
+#include <drm/drm.h>
+#include <drm/drm_mode.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+
+#define TAG "CALLIE-HDMI"
+#define CARD_PATH "/dev/dri/card0"
+#define CARD_WAIT_S 30
+#define RETRY_S 5
+
+#define BORDER 60
+#define STRIPE 40
+#define TITLE "CALLIE CUSTOM KERNEL"
+#define TITLE_SCALE 6
+#define TEXT_SCALE 3
+#define COUNTER_SCALE 5
+#define STATUS_SCALE 2
+#define MAX_LINES 12
+#define MAX_COLS 160
+
+#define C_BLACK 0x000000u
+#define C_WHITE 0xffffffu
+#define C_MAGENTA 0xff00ffu
+#define C_GREEN 0x00ff00u
+#define C_YELLOW 0xffff00u
+#define C_CYAN 0x00ffffu
+#define C_LANE 0x303030u
+#define C_TEXT 0xe8e8e8u
+#define C_STATUS 0x9a9a9au
+
+static const uint8_t font[95][16] = {
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* 0x20   */
+	{0x00,0x00,0x00,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x00,0x18,0x18,0x00,0x00,0x00}, /* 0x21 ! */
+	{0x00,0x00,0x00,0x6c,0x6c,0x6c,0x6c,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* 0x22 " */
+	{0x00,0x00,0x00,0x00,0x6c,0x6c,0xfe,0xfe,0x6c,0xfe,0xfe,0x6c,0x6c,0x00,0x00,0x00}, /* 0x23 # */
+	{0x00,0x00,0x00,0x10,0x7c,0xd6,0xd0,0xf0,0x7c,0x1e,0x16,0xd6,0x7c,0x10,0x00,0x00}, /* 0x24 $ */
+	{0x00,0x00,0x00,0xe6,0xa6,0xec,0x18,0x18,0x30,0x30,0x6e,0xca,0xce,0x00,0x00,0x00}, /* 0x25 % */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x78,0xcc,0xcc,0x78,0xce,0xcc,0x7e,0x00,0x00,0x00}, /* 0x26 & */
+	{0x00,0x00,0x00,0x18,0x18,0x18,0x18,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* 0x27 ' */
+	{0x00,0x00,0x00,0x0c,0x18,0x30,0x30,0x60,0x60,0x60,0x30,0x30,0x18,0x0c,0x00,0x00}, /* 0x28 ( */
+	{0x00,0x00,0x00,0x60,0x30,0x18,0x18,0x0c,0x0c,0x0c,0x18,0x18,0x30,0x60,0x00,0x00}, /* 0x29 ) */
+	{0x00,0x00,0x00,0x00,0x00,0x10,0x10,0xfe,0x38,0x38,0x6c,0x44,0x00,0x00,0x00,0x00}, /* 0x2a asterisk */
+	{0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x7e,0x7e,0x18,0x18,0x00,0x00,0x00,0x00,0x00}, /* 0x2b + */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x3c,0x1c,0x1c,0x18,0x30,0x00,0x00}, /* 0x2c , */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x7e,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* 0x2d - */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x18,0x3c,0x18,0x00,0x00,0x00}, /* 0x2e . */
+	{0x00,0x00,0x00,0x02,0x06,0x06,0x0c,0x18,0x30,0x60,0xc0,0xc0,0x80,0x00,0x00,0x00}, /* 0x2f slash */
+	{0x00,0x00,0x00,0x38,0x6c,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0x6c,0x38,0x00,0x00,0x00}, /* 0x30 0 */
+	{0x00,0x00,0x00,0x18,0x38,0x78,0x18,0x18,0x18,0x18,0x18,0x18,0x7e,0x00,0x00,0x00}, /* 0x31 1 */
+	{0x00,0x00,0x00,0x7c,0xc6,0xc6,0x06,0x0c,0x18,0x30,0x60,0xc0,0xfe,0x00,0x00,0x00}, /* 0x32 2 */
+	{0x00,0x00,0x00,0xfe,0x06,0x0c,0x18,0x3c,0x06,0x06,0x06,0xc6,0x7c,0x00,0x00,0x00}, /* 0x33 3 */
+	{0x00,0x00,0x00,0x0c,0x1c,0x3c,0x6c,0xcc,0xcc,0xfe,0x0c,0x0c,0x0c,0x00,0x00,0x00}, /* 0x34 4 */
+	{0x00,0x00,0x00,0xfe,0xc0,0xc0,0xfc,0xe6,0x06,0x06,0x06,0xc6,0x7c,0x00,0x00,0x00}, /* 0x35 5 */
+	{0x00,0x00,0x00,0x3c,0x60,0xc0,0xc0,0xfc,0xe6,0xc6,0xc6,0xe6,0x7c,0x00,0x00,0x00}, /* 0x36 6 */
+	{0x00,0x00,0x00,0xfe,0x06,0x06,0x0c,0x18,0x18,0x30,0x30,0x30,0x30,0x00,0x00,0x00}, /* 0x37 7 */
+	{0x00,0x00,0x00,0x7c,0xc6,0xc6,0xc6,0x7c,0xc6,0xc6,0xc6,0xc6,0x7c,0x00,0x00,0x00}, /* 0x38 8 */
+	{0x00,0x00,0x00,0x7c,0xce,0xc6,0xc6,0xce,0x7e,0x06,0x06,0x0c,0x78,0x00,0x00,0x00}, /* 0x39 9 */
+	{0x00,0x00,0x00,0x00,0x00,0x18,0x3c,0x18,0x00,0x00,0x18,0x3c,0x18,0x00,0x00,0x00}, /* 0x3a : */
+	{0x00,0x00,0x00,0x00,0x00,0x18,0x3c,0x18,0x00,0x3c,0x1c,0x1c,0x18,0x30,0x00,0x00}, /* 0x3b ; */
+	{0x00,0x00,0x00,0x00,0x06,0x0c,0x18,0x30,0x60,0x30,0x18,0x0c,0x06,0x00,0x00,0x00}, /* 0x3c < */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x7e,0x00,0x00,0x7e,0x00,0x00,0x00,0x00,0x00}, /* 0x3d = */
+	{0x00,0x00,0x00,0x00,0x60,0x30,0x18,0x0c,0x06,0x0c,0x18,0x30,0x60,0x00,0x00,0x00}, /* 0x3e > */
+	{0x00,0x00,0x00,0x7c,0xc6,0xc6,0x06,0x0c,0x18,0x18,0x00,0x18,0x18,0x00,0x00,0x00}, /* 0x3f ? */
+	{0x00,0x00,0x00,0x00,0x7c,0xfe,0xce,0xde,0xd2,0xd2,0xde,0xe0,0x7e,0x00,0x00,0x00}, /* 0x40 @ */
+	{0x00,0x00,0x00,0x38,0x7c,0xc6,0xc6,0xc6,0xfe,0xc6,0xc6,0xc6,0xc6,0x00,0x00,0x00}, /* 0x41 A */
+	{0x00,0x00,0x00,0xfc,0x66,0x66,0x66,0x7c,0x66,0x66,0x66,0x66,0xfc,0x00,0x00,0x00}, /* 0x42 B */
+	{0x00,0x00,0x00,0x7c,0xe6,0xc6,0xc0,0xc0,0xc0,0xc0,0xc6,0xe6,0x7c,0x00,0x00,0x00}, /* 0x43 C */
+	{0x00,0x00,0x00,0xfc,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0xfc,0x00,0x00,0x00}, /* 0x44 D */
+	{0x00,0x00,0x00,0xfe,0xc0,0xc0,0xc0,0xf8,0xc0,0xc0,0xc0,0xc0,0xfe,0x00,0x00,0x00}, /* 0x45 E */
+	{0x00,0x00,0x00,0xfe,0xc0,0xc0,0xc0,0xf8,0xc0,0xc0,0xc0,0xc0,0xc0,0x00,0x00,0x00}, /* 0x46 F */
+	{0x00,0x00,0x00,0x7c,0xc6,0xc6,0xc0,0xc0,0xc0,0xce,0xc6,0xc6,0x7c,0x00,0x00,0x00}, /* 0x47 G */
+	{0x00,0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xfe,0xc6,0xc6,0xc6,0xc6,0xc6,0x00,0x00,0x00}, /* 0x48 H */
+	{0x00,0x00,0x00,0x3c,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x3c,0x00,0x00,0x00}, /* 0x49 I */
+	{0x00,0x00,0x00,0x0e,0x06,0x06,0x06,0x06,0x06,0x06,0xc6,0xc6,0x7c,0x00,0x00,0x00}, /* 0x4a J */
+	{0x00,0x00,0x00,0xc6,0xc6,0xcc,0xd8,0xf0,0xf0,0xd8,0xcc,0xc6,0xc6,0x00,0x00,0x00}, /* 0x4b K */
+	{0x00,0x00,0x00,0xc0,0xc0,0xc0,0xc0,0xc0,0xc0,0xc0,0xc0,0xc2,0xfe,0x00,0x00,0x00}, /* 0x4c L */
+	{0x00,0x00,0x00,0xc6,0xc6,0xee,0xfe,0xd6,0xc6,0xc6,0xc6,0xc6,0xc6,0x00,0x00,0x00}, /* 0x4d M */
+	{0x00,0x00,0x00,0xc6,0xc6,0xe6,0xe6,0xf6,0xde,0xce,0xce,0xc6,0xc6,0x00,0x00,0x00}, /* 0x4e N */
+	{0x00,0x00,0x00,0x7c,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0x7c,0x00,0x00,0x00}, /* 0x4f O */
+	{0x00,0x00,0x00,0xfc,0xc6,0xc6,0xc6,0xc6,0xfc,0xc0,0xc0,0xc0,0xc0,0x00,0x00,0x00}, /* 0x50 P */
+	{0x00,0x00,0x00,0x7c,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xde,0x7c,0x06,0x00,0x00}, /* 0x51 Q */
+	{0x00,0x00,0x00,0xfc,0xc6,0xc6,0xc6,0xfc,0xf8,0xcc,0xcc,0xc6,0xc6,0x00,0x00,0x00}, /* 0x52 R */
+	{0x00,0x00,0x00,0x7c,0xc6,0xc6,0xc0,0x7c,0x06,0x06,0xc6,0xc6,0x7c,0x00,0x00,0x00}, /* 0x53 S */
+	{0x00,0x00,0x00,0x7e,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x00,0x00,0x00}, /* 0x54 T */
+	{0x00,0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0x7c,0x00,0x00,0x00}, /* 0x55 U */
+	{0x00,0x00,0x00,0xc6,0xc6,0xc6,0xc6,0x44,0x6c,0x6c,0x38,0x38,0x10,0x00,0x00,0x00}, /* 0x56 V */
+	{0x00,0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xd6,0xd6,0xfe,0x6c,0x00,0x00,0x00}, /* 0x57 W */
+	{0x00,0x00,0x00,0xc6,0xc6,0x6c,0x6c,0x38,0x38,0x6c,0x6c,0xc6,0xc6,0x00,0x00,0x00}, /* 0x58 X */
+	{0x00,0x00,0x00,0x66,0x66,0x66,0x3c,0x3c,0x18,0x18,0x18,0x18,0x18,0x00,0x00,0x00}, /* 0x59 Y */
+	{0x00,0x00,0x00,0xfe,0x06,0x06,0x0c,0x18,0x30,0x60,0xc0,0xc0,0xfe,0x00,0x00,0x00}, /* 0x5a Z */
+	{0x00,0x00,0x00,0x7c,0x60,0x60,0x60,0x60,0x60,0x60,0x60,0x60,0x60,0x7c,0x00,0x00}, /* 0x5b [ */
+	{0x00,0x00,0x00,0x80,0xc0,0xc0,0x60,0x30,0x18,0x0c,0x06,0x06,0x02,0x00,0x00,0x00}, /* 0x5c backslash */
+	{0x00,0x00,0x00,0x7c,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x7c,0x00,0x00}, /* 0x5d ] */
+	{0x00,0x00,0x00,0x10,0x38,0x6c,0xc6,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* 0x5e ^ */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xfe,0x00,0x00}, /* 0x5f _ */
+	{0x00,0x00,0x00,0x30,0x18,0x0c,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* 0x60 ` */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x7c,0x06,0x7e,0xc6,0xc6,0xce,0x76,0x00,0x00,0x00}, /* 0x61 a */
+	{0x00,0x00,0x00,0xc0,0xc0,0xc0,0xdc,0xe6,0xc6,0xc6,0xc6,0xe6,0xdc,0x00,0x00,0x00}, /* 0x62 b */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x7c,0xe6,0xc0,0xc0,0xc0,0xe6,0x7c,0x00,0x00,0x00}, /* 0x63 c */
+	{0x00,0x00,0x00,0x06,0x06,0x06,0x76,0xce,0xc6,0xc6,0xc6,0xce,0x76,0x00,0x00,0x00}, /* 0x64 d */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x7c,0xc6,0xc6,0xfe,0xc0,0xc6,0x7c,0x00,0x00,0x00}, /* 0x65 e */
+	{0x00,0x00,0x00,0x3c,0x66,0x60,0x60,0x60,0xfc,0x60,0x60,0x60,0x60,0x00,0x00,0x00}, /* 0x66 f */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x7e,0xcc,0xcc,0xcc,0x78,0xf0,0x7c,0xc6,0x7c,0x00}, /* 0x67 g */
+	{0x00,0x00,0x00,0xc0,0xc0,0xc0,0xdc,0xe6,0xc6,0xc6,0xc6,0xc6,0xc6,0x00,0x00,0x00}, /* 0x68 h */
+	{0x00,0x00,0x00,0x00,0x18,0x18,0x00,0x38,0x18,0x18,0x18,0x18,0x3c,0x00,0x00,0x00}, /* 0x69 i */
+	{0x00,0x00,0x00,0x00,0x06,0x06,0x00,0x0e,0x06,0x06,0x06,0x06,0xc6,0xc6,0x7c,0x00}, /* 0x6a j */
+	{0x00,0x00,0x00,0xc0,0xc0,0xc0,0xcc,0xd8,0xf0,0xf0,0xd8,0xcc,0xc6,0x00,0x00,0x00}, /* 0x6b k */
+	{0x00,0x00,0x00,0x38,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x3c,0x00,0x00,0x00}, /* 0x6c l */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x6c,0xfe,0xd6,0xd6,0xc6,0xc6,0xc6,0x00,0x00,0x00}, /* 0x6d m */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0xdc,0xe6,0xc6,0xc6,0xc6,0xc6,0xc6,0x00,0x00,0x00}, /* 0x6e n */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x7c,0xc6,0xc6,0xc6,0xc6,0xc6,0x7c,0x00,0x00,0x00}, /* 0x6f o */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0xdc,0xe6,0xc6,0xc6,0xc6,0xe6,0xdc,0xc0,0xc0,0x00}, /* 0x70 p */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x76,0xce,0xc6,0xc6,0xc6,0xce,0x76,0x06,0x06,0x00}, /* 0x71 q */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0xdc,0xe6,0xc0,0xc0,0xc0,0xc0,0xc0,0x00,0x00,0x00}, /* 0x72 r */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0x7c,0xc6,0x60,0x38,0x0c,0xc6,0x7c,0x00,0x00,0x00}, /* 0x73 s */
+	{0x00,0x00,0x00,0x60,0x60,0x60,0x60,0xfc,0x60,0x60,0x60,0x66,0x3c,0x00,0x00,0x00}, /* 0x74 t */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xc6,0xce,0x76,0x00,0x00,0x00}, /* 0x75 u */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0xc6,0xc6,0xc6,0xc6,0x6c,0x6c,0x38,0x00,0x00,0x00}, /* 0x76 v */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0xc6,0xc6,0xc6,0xd6,0xd6,0xfe,0x6c,0x00,0x00,0x00}, /* 0x77 w */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0xc6,0xc6,0x6c,0x38,0x6c,0xc6,0xc6,0x00,0x00,0x00}, /* 0x78 x */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xce,0x76,0x06,0xc6,0x7c,0x00}, /* 0x79 y */
+	{0x00,0x00,0x00,0x00,0x00,0x00,0xfe,0x0c,0x18,0x30,0x60,0xc0,0xfe,0x00,0x00,0x00}, /* 0x7a z */
+	{0x00,0x00,0x00,0x1e,0x30,0x30,0x30,0x18,0x70,0x18,0x30,0x30,0x30,0x1e,0x00,0x00}, /* 0x7b { */
+	{0x00,0x00,0x00,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x00,0x00,0x00}, /* 0x7c | */
+	{0x00,0x00,0x00,0x78,0x0c,0x0c,0x0c,0x18,0x0e,0x18,0x0c,0x0c,0x0c,0x78,0x00,0x00}, /* 0x7d } */
+	{0x00,0x00,0x00,0x00,0x72,0xfe,0x9c,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* 0x7e ~ */
+};
+
+/* ------------------------------------------------------------------ */
+/* rendering                                                          */
+
+struct canvas {
+	uint32_t *px;
+	int stride; /* pixels per row */
+	int w;
+	int h;
+};
+
+struct card_text {
+	char lines[MAX_LINES][MAX_COLS + 1];
+	int count;
+	int error; /* errno of last read failure, 0 when readable */
+};
+
+static void fill(const struct canvas *c, int x, int y, int w, int h,
+		 uint32_t color)
+{
+	int row;
+	int col;
+
+	if (x < 0) {
+		w += x;
+		x = 0;
+	}
+	if (y < 0) {
+		h += y;
+		y = 0;
+	}
+	if (x + w > c->w)
+		w = c->w - x;
+	if (y + h > c->h)
+		h = c->h - y;
+	if (w <= 0 || h <= 0)
+		return;
+	for (row = 0; row < h; row++) {
+		uint32_t *p = c->px + (size_t)(y + row) * c->stride + x;
+		for (col = 0; col < w; col++)
+			p[col] = color;
+	}
+}
+
+static void draw_char(const struct canvas *c, int x, int y, unsigned char ch,
+		      int s, uint32_t color)
+{
+	const uint8_t *g;
+	int row;
+
+	if (ch < 0x20 || ch > 0x7e)
+		ch = '?';
+	g = font[ch - 0x20];
+	for (row = 0; row < 16; row++) {
+		int col = 0;
+
+		while (col < 8) {
+			int start;
+
+			if (!(g[row] & (0x80u >> col))) {
+				col++;
+				continue;
+			}
+			start = col;
+			while (col < 8 && (g[row] & (0x80u >> col)))
+				col++;
+			fill(c, x + start * s, y + row * s, (col - start) * s, s,
+			     color);
+		}
+	}
+}
+
+static int text_width(const char *t, int s)
+{
+	return (int)strlen(t) * 8 * s;
+}
+
+static void draw_text(const struct canvas *c, int x, int y, const char *t,
+		      int s, uint32_t color)
+{
+	for (; *t; t++, x += 8 * s)
+		draw_char(c, x, y, (unsigned char)*t, s, color);
+}
+
+static void render(const struct canvas *c, const struct card_text *text,
+		   unsigned long seconds, const char *status)
+{
+	const int w = c->w;
+	const int h = c->h;
+	int b = BORDER;
+	int ix, iw, iy, y, ts, lane_y, lane_h, counter_y, lines_fit, cols;
+	int bw, positions, i, x;
+	char counter[48];
+
+	if (b * 6 > w || b * 6 > h)
+		b = (w < h ? w : h) / 12;
+
+	/* diagonal magenta/green stripe border, black centre */
+	for (y = 0; y < h; y++) {
+		uint32_t *row = c->px + (size_t)y * c->stride;
+		int inner = y >= b && y < h - b;
+
+		for (x = 0; x < w; x++) {
+			if (inner && x >= b && x < w - b) {
+				row[x] = C_BLACK;
+				continue;
+			}
+			row[x] = (((x + y) / STRIPE) & 1) ? C_MAGENTA : C_GREEN;
+		}
+	}
+
+	ix = b + 24;
+	iw = w - 2 * ix;
+	iy = b + 24;
+
+	/* title */
+	ts = TITLE_SCALE;
+	while (ts > 1 && text_width(TITLE, ts) > iw)
+		ts--;
+	draw_text(c, (w - text_width(TITLE, ts)) / 2, iy, TITLE, ts, C_WHITE);
+	y = iy + 16 * ts + 8;
+	fill(c, ix, y, iw, 6, C_MAGENTA);
+	y += 6 + 18;
+
+	/* bottom up: liveness lane, then counter row */
+	lane_h = 90;
+	lane_y = h - b - 20 - lane_h;
+	counter_y = lane_y - 16 - 16 * COUNTER_SCALE;
+
+	/* text file lines */
+	lines_fit = (counter_y - 12 - y) / (16 * TEXT_SCALE);
+	if (lines_fit > MAX_LINES)
+		lines_fit = MAX_LINES;
+	cols = iw / (8 * TEXT_SCALE);
+	if (cols > MAX_COLS)
+		cols = MAX_COLS;
+	for (i = 0; i < text->count && i < lines_fit; i++) {
+		char line[MAX_COLS + 1];
+
+		snprintf(line, sizeof(line), "%.*s", cols, text->lines[i]);
+		draw_text(c, ix, y + i * 16 * TEXT_SCALE, line, TEXT_SCALE,
+			  C_TEXT);
+	}
+
+	/* large live seconds counter + small status */
+	snprintf(counter, sizeof(counter), "SECONDS %lu", seconds);
+	draw_text(c, ix, counter_y, counter, COUNTER_SCALE, C_YELLOW);
+	if (status && *status) {
+		int sw = text_width(status, STATUS_SCALE);
+
+		draw_text(c, ix + iw - sw,
+			  counter_y + 16 * COUNTER_SCALE - 16 * STATUS_SCALE,
+			  status, STATUS_SCALE, C_STATUS);
+	}
+
+	/* block that jumps one slot per second across the bottom */
+	fill(c, ix, lane_y, iw, lane_h, C_LANE);
+	bw = 180;
+	if (bw * 3 > iw)
+		bw = iw / 3;
+	positions = (iw - bw) / bw + 1;
+	x = ix;
+	if (positions > 1)
+		x += (int)(seconds % (unsigned long)positions) * (iw - bw) /
+		     (positions - 1);
+	fill(c, x, lane_y, bw, lane_h, (seconds & 1) ? C_CYAN : C_YELLOW);
+}
+
+/* Re-read the text file: ASCII only, tabs -> space, others -> '?'. */
+static void read_text(const char *path, struct card_text *text)
+{
+	static char buf[16384];
+	ssize_t n = 0;
+	ssize_t i;
+	int fd;
+	int col = 0;
+	int err = 0;
+
+	memset(text->lines, 0, sizeof(text->lines));
+	text->count = 0;
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0) {
+		err = errno;
+	} else {
+		for (;;) {
+			ssize_t r = read(fd, buf + n, sizeof(buf) - (size_t)n);
+
+			if (r < 0 && errno == EINTR)
+				continue;
+			if (r < 0) {
+				err = errno;
+				break;
+			}
+			if (r == 0 || (size_t)(n += r) == sizeof(buf))
+				break;
+		}
+		close(fd);
+	}
+	if (err) {
+		if (err != text->error)
+			printf(TAG " text: cannot read %s: %s\n", path,
+			       strerror(err));
+		text->error = err;
+		snprintf(text->lines[0], sizeof(text->lines[0]),
+			 "CANNOT READ %s: %s", path, strerror(err));
+		text->count = 1;
+		return;
+	}
+	if (text->error)
+		printf(TAG " text: %s readable again\n", path);
+	text->error = 0;
+
+	for (i = 0; i < n && text->count < MAX_LINES; i++) {
+		unsigned char ch = (unsigned char)buf[i];
+
+		if (ch == '\n') {
+			text->count++;
+			col = 0;
+			continue;
+		}
+		if (ch == '\r')
+			continue;
+		if (ch == '\t')
+			ch = ' ';
+		else if (ch < 0x20 || ch > 0x7e)
+			ch = '?';
+		if (col < MAX_COLS)
+			text->lines[text->count][col++] = (char)ch;
+	}
+	if (col > 0 && text->count < MAX_LINES)
+		text->count++;
+}
+
+/* ------------------------------------------------------------------ */
+/* PPM test path                                                      */
+
+static int write_ppm(const char *out, const char *path)
+{
+	struct canvas c = { .w = 1920, .h = 1080, .stride = 1920 };
+	struct card_text text = { .count = 0 };
+	unsigned char *rgb;
+	FILE *f;
+	int y;
+	int x;
+
+	c.px = malloc((size_t)c.stride * c.h * sizeof(*c.px));
+	rgb = malloc((size_t)c.w * 3);
+	if (!c.px || !rgb) {
+		printf(TAG " ppm: out of memory\n");
+		return 1;
+	}
+	read_text(path, &text);
+	render(&c, &text, 0, "PPM TEST 1920x1080");
+	f = fopen(out, "wb");
+	if (!f) {
+		printf(TAG " ppm: cannot open %s: %s\n", out, strerror(errno));
+		return 1;
+	}
+	fprintf(f, "P6\n%d %d\n255\n", c.w, c.h);
+	for (y = 0; y < c.h; y++) {
+		const uint32_t *row = c.px + (size_t)y * c.stride;
+
+		for (x = 0; x < c.w; x++) {
+			rgb[3 * x] = (unsigned char)(row[x] >> 16);
+			rgb[3 * x + 1] = (unsigned char)(row[x] >> 8);
+			rgb[3 * x + 2] = (unsigned char)row[x];
+		}
+		if (fwrite(rgb, 3, (size_t)c.w, f) != (size_t)c.w)
+			break;
+	}
+	if (fclose(f) != 0 || y != c.h) {
+		printf(TAG " ppm: write %s failed\n", out);
+		return 1;
+	}
+	printf(TAG " ppm: wrote %s %dx%d\n", out, c.w, c.h);
+	free(rgb);
+	free(c.px);
+	return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* KMS path                                                           */
+
+struct kms {
+	int fd;
+	uint32_t connector_id;
+	uint32_t crtc_id;
+	uint32_t fb_id;
+	uint32_t handle;
+	uint32_t pitch;
+	uint64_t size;
+	uint8_t *map;
+	struct drm_mode_modeinfo mode;
+	char name[32];
+	struct canvas shadow;
+	int dirty_state; /* 0 untried, 1 works, -1 unsupported/failed */
+	int msync_logged;
+};
+
+struct conn {
+	uint32_t id;
+	uint32_t type;
+	uint32_t type_id;
+	uint32_t connection;
+	uint32_t encoder_id;
+	uint32_t count_modes;
+	uint32_t count_encoders;
+	struct drm_mode_modeinfo *modes;
+	uint32_t *encoders;
+};
+
+static const char *const connector_types[] = {
+	"Unknown", "VGA", "DVI-I", "DVI-D", "DVI-A", "Composite", "SVIDEO",
+	"LVDS", "Component", "DIN", "DP", "HDMI-A", "HDMI-B", "TV", "eDP",
+	"Virtual", "DSI", "DPI", "Writeback", "SPI", "USB",
+};
+
+static void conn_name(const struct conn *ci, char *out, size_t len)
+{
+	const char *t = ci->type < sizeof(connector_types) /
+					   sizeof(connector_types[0]) ?
+				connector_types[ci->type] :
+				"Unknown";
+
+	snprintf(out, len, "%s-%u", t, ci->type_id);
+}
+
+static const char *connection_name(uint32_t c)
+{
+	return c == 1 ? "connected" : c == 2 ? "disconnected" : "unknown";
+}
+
+static void error_log(const char *what)
+{
+	printf(TAG " error: %s: %s (errno %d)\n", what, strerror(errno), errno);
+}
+
+static int xioctl(int fd, unsigned long request, void *arg)
+{
+	int r;
+
+	do
+		r = ioctl(fd, request, arg);
+	while (r < 0 && (errno == EINTR || errno == EAGAIN));
+	return r;
+}
+
+static void free_conn(struct conn *ci)
+{
+	free(ci->modes);
+	free(ci->encoders);
+	ci->modes = NULL;
+	ci->encoders = NULL;
+}
+
+/* Two-call GETCONNECTOR; the first (count_modes == 0) makes the master probe. */
+static int get_connector(int fd, uint32_t id, struct conn *ci)
+{
+	int attempt;
+
+	memset(ci, 0, sizeof(*ci));
+	for (attempt = 0; attempt < 4; attempt++) {
+		struct drm_mode_get_connector q = { .connector_id = id };
+		uint32_t nm;
+		uint32_t ne;
+
+		if (xioctl(fd, DRM_IOCTL_MODE_GETCONNECTOR, &q) < 0)
+			return -1;
+		nm = q.count_modes;
+		ne = q.count_encoders;
+		ci->modes = calloc(nm ? nm : 1, sizeof(*ci->modes));
+		ci->encoders = calloc(ne ? ne : 1, sizeof(*ci->encoders));
+		if (!ci->modes || !ci->encoders) {
+			free_conn(ci);
+			errno = ENOMEM;
+			return -1;
+		}
+		q.modes_ptr = (uintptr_t)ci->modes;
+		q.encoders_ptr = (uintptr_t)ci->encoders;
+		q.count_props = 0;
+		q.props_ptr = 0;
+		q.prop_values_ptr = 0;
+		if (xioctl(fd, DRM_IOCTL_MODE_GETCONNECTOR, &q) < 0) {
+			free_conn(ci);
+			return -1;
+		}
+		if (q.count_modes > nm || q.count_encoders > ne) {
+			free_conn(ci); /* changed between calls (hotplug) */
+			continue;
+		}
+		ci->id = id;
+		ci->type = q.connector_type;
+		ci->type_id = q.connector_type_id;
+		ci->connection = q.connection;
+		ci->encoder_id = q.encoder_id;
+		ci->count_modes = q.count_modes;
+		ci->count_encoders = q.count_encoders;
+		return 0;
+	}
+	errno = EAGAIN;
+	return -1;
+}
+
+static uint32_t refresh_mhz(const struct drm_mode_modeinfo *m)
+{
+	uint64_t r;
+
+	if (!m->htotal || !m->vtotal)
+		return m->vrefresh * 1000u;
+	r = (uint64_t)m->clock * 1000000u / ((uint64_t)m->htotal * m->vtotal);
+	if (m->flags & DRM_MODE_FLAG_INTERLACE)
+		r *= 2;
+	return (uint32_t)r;
+}
+
+static int mode_score(const struct drm_mode_modeinfo *m)
+{
+	uint32_t r = refresh_mhz(m);
+	int s;
+
+	if (m->hdisplay != 1920 || m->vdisplay != 1080)
+		return (m->type & DRM_MODE_TYPE_PREFERRED) ? 100 : 0;
+	s = 1000;
+	if (!(m->flags & DRM_MODE_FLAG_INTERLACE))
+		s += 400;
+	if (r >= 59900 && r <= 60100)
+		s += 200;
+	else if (r >= 49900)
+		s += 100;
+	if (m->type & DRM_MODE_TYPE_PREFERRED)
+		s += 10;
+	return s;
+}
+
+/* CEA-861 VIC 16, 1920x1080p60, used only when the connector reports no modes. */
+static void builtin_1080p60(struct drm_mode_modeinfo *m)
+{
+	memset(m, 0, sizeof(*m));
+	m->clock = 148500;
+	m->hdisplay = 1920;
+	m->hsync_start = 2008;
+	m->hsync_end = 2052;
+	m->htotal = 2200;
+	m->vdisplay = 1080;
+	m->vsync_start = 1084;
+	m->vsync_end = 1089;
+	m->vtotal = 1125;
+	m->vrefresh = 60;
+	m->flags = DRM_MODE_FLAG_PHSYNC | DRM_MODE_FLAG_PVSYNC;
+	m->type = DRM_MODE_TYPE_DRIVER;
+	snprintf(m->name, sizeof(m->name), "1920x1080");
+}
+
+static int open_card(void)
+{
+	int i;
+
+	for (i = 0;; i++) {
+		int fd = open(CARD_PATH, O_RDWR | O_CLOEXEC);
+
+		if (fd >= 0) {
+			if (i)
+				printf(TAG " %s appeared after %d s\n",
+				       CARD_PATH, i);
+			return fd;
+		}
+		if (i == 0 || errno != ENOENT)
+			printf(TAG " open %s: %s; waiting up to %d s\n",
+			       CARD_PATH, strerror(errno), CARD_WAIT_S);
+		if (i >= CARD_WAIT_S)
+			return -1;
+		sleep(1);
+	}
+}
+
+static void kms_close(struct kms *k)
+{
+	if (k->map && k->map != MAP_FAILED)
+		munmap(k->map, (size_t)k->size);
+	if (k->fd >= 0)
+		close(k->fd); /* kernel drops fb, dumb object and master */
+	free(k->shadow.px);
+	memset(k, 0, sizeof(*k));
+	k->fd = -1;
+}
+
+static int set_crtc(struct kms *k)
+{
+	struct drm_mode_crtc crtc = { 0 };
+
+	crtc.set_connectors_ptr = (uintptr_t)&k->connector_id;
+	crtc.count_connectors = 1;
+	crtc.crtc_id = k->crtc_id;
+	crtc.fb_id = k->fb_id;
+	crtc.mode_valid = 1;
+	crtc.mode = k->mode;
+	if (xioctl(k->fd, DRM_IOCTL_MODE_SETCRTC, &crtc) < 0) {
+		error_log("DRM_IOCTL_MODE_SETCRTC");
+		return -1;
+	}
+	return 0;
+}
+
+static void present(struct kms *k)
+{
+	const struct canvas *s = &k->shadow;
+	size_t row_bytes = (size_t)s->w * 4;
+	int y;
+
+	if (k->pitch == row_bytes) {
+		memcpy(k->map, s->px, row_bytes * (size_t)s->h);
+	} else {
+		for (y = 0; y < s->h; y++)
+			memcpy(k->map + (size_t)y * k->pitch,
+			       s->px + (size_t)y * s->stride, row_bytes);
+	}
+	if (msync(k->map, (size_t)k->size, MS_SYNC) < 0 && errno != EINVAL &&
+	    !k->msync_logged) {
+		error_log("msync dumb buffer (logged once)");
+		k->msync_logged = 1;
+	}
+}
+
+static void dirty(struct kms *k)
+{
+	struct drm_mode_fb_dirty_cmd cmd = { .fb_id = k->fb_id };
+
+	if (k->dirty_state < 0)
+		return;
+	if (xioctl(k->fd, DRM_IOCTL_MODE_DIRTYFB, &cmd) == 0) {
+		if (k->dirty_state == 0)
+			printf(TAG " DIRTYFB ok\n");
+		k->dirty_state = 1;
+		return;
+	}
+	if (errno == ENOSYS)
+		printf(TAG " DIRTYFB not implemented (ENOSYS), ignoring\n");
+	else
+		error_log("DRM_IOCTL_MODE_DIRTYFB (disabled from now on)");
+	k->dirty_state = -1;
+}
+
+static int kms_setup(struct kms *k)
+{
+	struct drm_mode_card_res res = { 0 };
+	struct conn *conns = NULL;
+	uint32_t *conn_ids = NULL;
+	uint32_t *crtc_ids = NULL;
+	struct conn *pick = NULL;
+	struct drm_mode_create_dumb create = { 0 };
+	struct drm_mode_fb_cmd fb = { 0 };
+	struct drm_mode_map_dumb map = { 0 };
+	uint32_t i;
+	uint32_t ncrtc;
+	uint32_t nconn;
+	int best = -1;
+	int best_score = -1;
+	int ret = -1;
+	const char *mode_src = "edid";
+
+	k->fd = open_card();
+	if (k->fd < 0) {
+		error_log("open " CARD_PATH);
+		return -1;
+	}
+	if (ioctl(k->fd, DRM_IOCTL_SET_MASTER, 0) < 0)
+		error_log("DRM_IOCTL_SET_MASTER (continuing)");
+
+	if (xioctl(k->fd, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0) {
+		error_log("DRM_IOCTL_MODE_GETRESOURCES counts");
+		goto out;
+	}
+	nconn = res.count_connectors;
+	ncrtc = res.count_crtcs;
+	conn_ids = calloc(nconn ? nconn : 1, sizeof(*conn_ids));
+	crtc_ids = calloc(ncrtc ? ncrtc : 1, sizeof(*crtc_ids));
+	conns = calloc(nconn ? nconn : 1, sizeof(*conns));
+	if (!conn_ids || !crtc_ids || !conns) {
+		errno = ENOMEM;
+		error_log("allocate DRM ids");
+		goto out;
+	}
+	res.connector_id_ptr = (uintptr_t)conn_ids;
+	res.crtc_id_ptr = (uintptr_t)crtc_ids;
+	res.count_fbs = 0;
+	res.count_encoders = 0;
+	if (xioctl(k->fd, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0) {
+		error_log("DRM_IOCTL_MODE_GETRESOURCES values");
+		goto out;
+	}
+	if (res.count_connectors < nconn)
+		nconn = res.count_connectors;
+	if (res.count_crtcs < ncrtc)
+		ncrtc = res.count_crtcs;
+	printf(TAG " resources: connectors=%u crtcs=%u max=%ux%u\n", nconn,
+	       ncrtc, res.max_width, res.max_height);
+
+	/* connector: HDMI-A-1, else first connected, else first with modes */
+	for (i = 0; i < nconn; i++) {
+		char name[32];
+
+		if (get_connector(k->fd, conn_ids[i], &conns[i]) < 0) {
+			error_log("DRM_IOCTL_MODE_GETCONNECTOR");
+			continue;
+		}
+		conn_name(&conns[i], name, sizeof(name));
+		printf(TAG " connector %s id=%u %s modes=%u encoder=%u\n", name,
+		       conns[i].id, connection_name(conns[i].connection),
+		       conns[i].count_modes, conns[i].encoder_id);
+		if (!pick && conns[i].type == DRM_MODE_CONNECTOR_HDMIA &&
+		    conns[i].type_id == 1)
+			pick = &conns[i];
+	}
+	for (i = 0; !pick && i < nconn; i++)
+		if (conns[i].id && conns[i].connection == 1)
+			pick = &conns[i];
+	for (i = 0; !pick && i < nconn; i++)
+		if (conns[i].id && conns[i].count_modes)
+			pick = &conns[i];
+	if (!pick) {
+		printf(TAG " error: no usable connector\n");
+		goto out;
+	}
+	/*
+	 * Only touch buffers once
+	 * the connector is connected and reports modes. In the VM (disconnected,
+	 * no EDID) creating a dumb buffer on the bypassed-deferred-probe kernel
+	 * oopses in mtk_drm_gem_create, so never get that far without a sink.
+	 */
+	if (pick->connection != 1 || pick->count_modes == 0) {
+		printf(TAG " waiting: connector id=%u %s modes=%u (need connected + modes)\n",
+		       pick->id, connection_name(pick->connection), pick->count_modes);
+		goto out;
+	}
+	k->connector_id = pick->id;
+	conn_name(pick, k->name, sizeof(k->name));
+
+	/* mode: 1920x1080 (progressive, 60 Hz preferred), else preferred */
+	for (i = 0; i < pick->count_modes; i++) {
+		int s = mode_score(&pick->modes[i]);
+
+		if (s > best_score) {
+			best_score = s;
+			best = (int)i;
+		}
+	}
+	if (best >= 0) {
+		k->mode = pick->modes[best];
+	} else {
+		builtin_1080p60(&k->mode);
+		mode_src = "builtin-cea-vic16";
+	}
+	printf(TAG " selected connector %s id=%u mode %ux%u@%u (%s) clock=%u "
+	       "flags=0x%x type=0x%x source=%s\n",
+	       k->name, k->connector_id, k->mode.hdisplay, k->mode.vdisplay,
+	       k->mode.vrefresh, k->mode.name, k->mode.clock, k->mode.flags,
+	       k->mode.type, mode_src);
+
+	/* CRTC: current encoder's CRTC, else first possible CRTC */
+	{
+		struct drm_mode_get_encoder enc = { 0 };
+		uint32_t possible = 0;
+		uint32_t enc_id = 0;
+		uint32_t e;
+
+		if (pick->encoder_id) {
+			enc.encoder_id = pick->encoder_id;
+			if (xioctl(k->fd, DRM_IOCTL_MODE_GETENCODER, &enc) == 0) {
+				enc_id = enc.encoder_id;
+				k->crtc_id = enc.crtc_id;
+				possible = enc.possible_crtcs;
+			} else {
+				error_log("DRM_IOCTL_MODE_GETENCODER current");
+			}
+		}
+		for (e = 0; !k->crtc_id && !possible && e < pick->count_encoders;
+		     e++) {
+			memset(&enc, 0, sizeof(enc));
+			enc.encoder_id = pick->encoders[e];
+			if (xioctl(k->fd, DRM_IOCTL_MODE_GETENCODER, &enc) < 0)
+				continue;
+			enc_id = enc.encoder_id;
+			k->crtc_id = enc.crtc_id;
+			possible = enc.possible_crtcs;
+		}
+		for (i = 0; !k->crtc_id && i < ncrtc && i < 32; i++)
+			if (possible & (1u << i))
+				k->crtc_id = crtc_ids[i];
+		if (!k->crtc_id) {
+			printf(TAG " error: no compatible CRTC (encoder=%u "
+			       "possible=0x%x)\n", enc_id, possible);
+			goto out;
+		}
+		printf(TAG " encoder=%u crtc=%u possible_crtcs=0x%x\n", enc_id,
+		       k->crtc_id, possible);
+	}
+
+	/* one XRGB8888 dumb buffer */
+	create.width = k->mode.hdisplay;
+	create.height = k->mode.vdisplay;
+	create.bpp = 32;
+	if (xioctl(k->fd, DRM_IOCTL_MODE_CREATE_DUMB, &create) < 0) {
+		error_log("DRM_IOCTL_MODE_CREATE_DUMB");
+		goto out;
+	}
+	k->handle = create.handle;
+	k->pitch = create.pitch;
+	k->size = create.size;
+	fb.width = create.width;
+	fb.height = create.height;
+	fb.pitch = create.pitch;
+	fb.bpp = 32;
+	fb.depth = 24;
+	fb.handle = create.handle;
+	if (xioctl(k->fd, DRM_IOCTL_MODE_ADDFB, &fb) < 0) {
+		error_log("DRM_IOCTL_MODE_ADDFB");
+		goto out;
+	}
+	k->fb_id = fb.fb_id;
+	map.handle = create.handle;
+	if (xioctl(k->fd, DRM_IOCTL_MODE_MAP_DUMB, &map) < 0) {
+		error_log("DRM_IOCTL_MODE_MAP_DUMB");
+		goto out;
+	}
+	k->map = mmap(NULL, (size_t)create.size, PROT_READ | PROT_WRITE,
+		      MAP_SHARED, k->fd, (off_t)map.offset);
+	if (k->map == MAP_FAILED) {
+		k->map = NULL;
+		error_log("mmap dumb buffer");
+		goto out;
+	}
+	printf(TAG " dumb handle=%u pitch=%u size=%llu fb=%u map_offset=0x%llx\n",
+	       k->handle, k->pitch, (unsigned long long)k->size, k->fb_id,
+	       (unsigned long long)map.offset);
+
+	k->shadow.w = create.width;
+	k->shadow.h = create.height;
+	k->shadow.stride = create.width;
+	k->shadow.px = calloc((size_t)create.width * create.height,
+			      sizeof(uint32_t));
+	if (!k->shadow.px) {
+		errno = ENOMEM;
+		error_log("allocate shadow buffer");
+		goto out;
+	}
+	ret = 0;
+out:
+	for (i = 0; conns && i < nconn; i++)
+		free_conn(&conns[i]);
+	free(conns);
+	free(conn_ids);
+	free(crtc_ids);
+	return ret;
+}
+
+static void check_crtc(struct kms *k)
+{
+	struct drm_mode_crtc q = { .crtc_id = k->crtc_id };
+
+	if (xioctl(k->fd, DRM_IOCTL_MODE_GETCRTC, &q) < 0) {
+		error_log("DRM_IOCTL_MODE_GETCRTC");
+		return;
+	}
+	if (q.fb_id == k->fb_id && q.mode_valid)
+		return;
+	printf(TAG " crtc %u shows fb=%u mode_valid=%u, re-issuing SETCRTC\n",
+	       k->crtc_id, q.fb_id, q.mode_valid);
+	if (ioctl(k->fd, DRM_IOCTL_SET_MASTER, 0) < 0)
+		error_log("DRM_IOCTL_SET_MASTER");
+	if (set_crtc(k) == 0)
+		printf(TAG " SETCRTC re-issued ok\n");
+}
+
+static void run_kms(const char *path)
+{
+	struct card_text text = { .count = 0 };
+	struct kms k;
+	char status[96];
+
+	memset(&k, 0, sizeof(k));
+	k.fd = -1;
+	for (;;) {
+		struct timespec start;
+		unsigned long sec = 0;
+
+		if (kms_setup(&k) < 0) {
+			kms_close(&k);
+			printf(TAG " setup failed; retrying in %d s\n", RETRY_S);
+			sleep(RETRY_S);
+			continue;
+		}
+		snprintf(status, sizeof(status), "%s %ux%u@%u CRTC %u FB %u",
+			 k.name, k.mode.hdisplay, k.mode.vdisplay,
+			 k.mode.vrefresh, k.crtc_id, k.fb_id);
+		read_text(path, &text);
+		render(&k.shadow, &text, 0, status);
+		present(&k);
+		if (set_crtc(&k) < 0) {
+			kms_close(&k);
+			printf(TAG " setup failed; retrying in %d s\n", RETRY_S);
+			sleep(RETRY_S);
+			continue;
+		}
+		printf(TAG "-PASS connector=%s/%u crtc=%u fb=%u mode=%ux%u@%u\n",
+		       k.name, k.connector_id, k.crtc_id, k.fb_id,
+		       k.mode.hdisplay, k.mode.vdisplay, k.mode.vrefresh);
+		dirty(&k);
+		clock_gettime(CLOCK_MONOTONIC, &start);
+		for (;;) {
+			struct timespec next = start;
+			struct timespec now;
+
+			next.tv_sec += (time_t)sec + 1;
+			while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME,
+					       &next, NULL) == EINTR)
+				;
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			sec = (unsigned long)(now.tv_sec - start.tv_sec);
+			if (now.tv_nsec < start.tv_nsec && sec)
+				sec--;
+			read_text(path, &text);
+			render(&k.shadow, &text, sec, status);
+			present(&k);
+			dirty(&k);
+			if (sec % 5 == 0)
+				check_crtc(&k);
+			if (sec % 30 == 0)
+				printf(TAG " alive seconds=%lu\n", sec);
+		}
+	}
+}
+
+static void usage(const char *argv0)
+{
+	fprintf(stderr,
+		"usage: %s <textfile>\n"
+		"       %s --ppm out.ppm <textfile>\n",
+		argv0, argv0);
+}
+
+int main(int argc, char **argv)
+{
+	signal(SIGPIPE, SIG_IGN);
+	setvbuf(stdout, NULL, _IOLBF, 0);
+
+	if (argc == 4 && !strcmp(argv[1], "--ppm"))
+		return write_ppm(argv[2], argv[3]);
+	if (argc != 2 || argv[1][0] == '-') {
+		usage(argv[0]);
+		return 2;
+	}
+	printf(TAG " start pid=%d text=%s\n", (int)getpid(), argv[1]);
+	run_kms(argv[1]);
+	return 1; /* not reached */
+}
