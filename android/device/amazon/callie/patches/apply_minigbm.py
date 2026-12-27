@@ -75,4 +75,4 @@ if TAG2 not in t:
            "};\n#endif\n") % TAG2
     t = t.replace(old, new, 1)
     dumb.write_text(t)
-print("minigbm: patched")
+print("minigbm: patch applied")
